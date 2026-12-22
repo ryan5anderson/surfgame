@@ -1,6 +1,7 @@
 import { open } from './browser.mjs';
 const base = process.env.URL ?? 'http://localhost:5173/';
 const { b, page, errors } = await open(base + '?manual&' + (process.argv[2] ?? ''));
+await page.addStyleTag({ content: '#hud{display:none}' });
 const gpu = await page.evaluate(() => { const g = document.createElement('canvas').getContext('webgl2'); const e = g.getExtension('WEBGL_debug_renderer_info'); return g.getParameter(e.UNMASKED_RENDERER_WEBGL); });
 console.log(gpu);
 // Run until a set wave is part-way through its break at the middle peak.

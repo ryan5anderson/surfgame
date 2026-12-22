@@ -121,7 +121,7 @@ const RATE: Partial<Record<PoseName, number>> = { run: 13, fall: 20, hit: 22, pu
  */
 export const WADE = { fromRail: 0.3, y: -0.98 };
 
-interface Smooth { lean: number; turn: number; turnHead: number; turnHips: number; crouch: number; weight: number; look: number; effort: number; leanV: number; crouchV: number }
+interface Smooth { lean: number; turn: number; turnHead: number; turnHips: number; crouch: number; weight: number; look: number; effort: number; leanV: number; crouchV: number; tr: number; tp: number }
 
 export class Poser {
   readonly bind = BIND; readonly pos = BIND.map((v) => v.clone()); readonly rot = BIND.map(() => new Quaternion());
@@ -138,7 +138,7 @@ export class Poser {
 
   constructor(private size: number, private goofy: boolean, private seed: number) {
     const n = this.raw.vs.length * 3 + this.raw.qs.length * 3 + NK; this.off = new Float64Array(n); this.offV = new Float64Array(n); this.vel = new Float64Array(n);
-    this.s = { lean: 0, turn: 0, turnHead: 0, turnHips: 0, crouch: 0, weight: 0, look: 0, effort: 0, leanV: 0, crouchV: 0 }; this.time = (seed * 3.7) % 40;
+    this.s = { lean: 0, turn: 0, turnHead: 0, turnHips: 0, crouch: 0, weight: 0, look: 0, effort: 0, leanV: 0, crouchV: 0, tr: 0, tp: 0 }; this.time = (seed * 3.7) % 40;
   }
   setBoard(s: BoardShape) { this.shape = s; this.len = s.len / this.size; this.hw = max(...s.half) / this.size; this.th = (s.deck[24] - s.under[24]) / this.size; this.tailAt.set(0, this.sample(s.deck, -s.len / 2 + 0.07) + 0.012, -s.len / 2 + 0.07); }
   /** Reads a table along the board. z in real metres. */
@@ -152,7 +152,7 @@ export class Poser {
     // Overlap: the head answers first, then the shoulders, then the hips, so turns are led and never robotic.
     const f = (cur: number, to: number, tau: number) => (snap ? to : cur + (to - cur) * (1 - exp(-dt / tau)));
     const lean = f(s.lean, clamp(p.lean * m, -1, 1), 0.07), crouch = f(s.crouch, clamp(p.crouch), 0.09); if (dt > 0) { s.leanV = f(s.leanV, (lean - s.lean) / dt, 0.09); s.crouchV = f(s.crouchV, (crouch - s.crouch) / dt, 0.08); } if (snap) s.leanV = s.crouchV = 0;
-    const T = clamp(p.turn * m, -1, 1); s.lean = lean; s.crouch = crouch; s.turnHead = f(s.turnHead, T, 0.05); s.turn = f(s.turn, T, 0.12); s.turnHips = f(s.turnHips, T, 0.2); s.weight = f(s.weight, clamp(p.weight, -1, 1), 0.12); s.look = f(s.look, clamp(p.look, -2.6, 2.6) * m, 0.09); s.effort = f(s.effort, clamp(p.effort), 0.3);
+    const T = clamp(p.turn * m, -1, 1); s.lean = lean; s.crouch = crouch; s.turnHead = f(s.turnHead, T, 0.05); s.turn = f(s.turn, T, 0.12); s.turnHips = f(s.turnHips, T, 0.2); s.weight = f(s.weight, clamp(p.weight, -1, 1), 0.12); s.look = f(s.look, clamp(p.look, -2.6, 2.6) * m, 0.09); s.effort = f(s.effort, clamp(p.effort), 0.3); s.tr = f(s.tr, (p.tiltRoll ?? 0) * m, 0.06); s.tp = f(s.tp, p.tiltPitch ?? 0, 0.06);
     const changed = this.name !== p.name || (ONE_SHOT.has(p.name) && p.t < this.lastT - 0.25); this.lastT = p.t; this.depth = (p as PoseInput & { depth?: number }).depth;
     const R = this.raw; this.fill(R, p.name, p.t); if (this.goofy) R.mirror();
     if (changed) { this.rate = RATE[p.name] ?? 14; this.since = 0; if (LAND.has(p.name) !== LAND.has(this.name ?? p.name)) this.rate = 8; }
@@ -446,7 +446,8 @@ export class Poser {
     r.pelQ.copy(Q(-0.86 - 0.3 * s.turnHips * (s.turnHips > 0 ? 0.6 : 1.1), bend * 0.72, 0)); r.chQ.copy(Q(-0.5 - 0.62 * right + 0.95 * left + 0.2 * backside, bend + 0.16 * right + 0.05 * left, 0.05 - 0.1 * s.weight + 0.05 * live * 0.3)); r.headQ.copy(Q(s.look - s.turnHead * 0.78 - 0.08, 0.1 + 0.12 * on + 0.1 * deep, 0));
     r.knee[0].set(-0.86, 0.05, 0.42); r.knee[1].set(-0.72, 0.0, 0.8);
     // Bank everything towards the inside of the turn: hips most, head least. The deck takes its own roll.
-    const bank = L * 0.72, roll = L * 0.6, z = (q: Quaternion, k: number) => q.premultiply(Q(0, 0, bank * k)); r.pel.applyQuaternion(Q(0, 0, bank)); z(r.pelQ, 0.95); z(r.chQ, 0.72 + 0.1 * right); z(r.headQ, 0.3);
+    const up = clamp(s.tr * 0.78, -0.62, 0.62), nose = clamp(s.tp * 0.6, -0.5, 0.5), bank = clamp(L * 0.62 - up, -0.85, 0.85), roll = L * 0.5, z = (q: Quaternion, k: number) => q.premultiply(Q(0, nose * 0.8 * min(1, k), bank * k));
+    r.pel.z -= zMid; r.pel.applyQuaternion(Q(0, nose, bank * 0.9)); r.pel.z += zMid; z(r.pelQ, 0.95); z(r.chQ, 0.72 + 0.1 * right); z(r.headQ, 0.3);
     const dq = Q(0, 0, roll); r.boardQ.copy(dq); for (let i = 0; i < 2; i++) { r.foot[i].applyQuaternion(dq); r.footQ[i].premultiply(dq); r.knee[i].applyQuaternion(Q(0, 0, bank * 0.7)); }
     // Arms hang low and wide in the shoulders' own frame, then answer the turn.
     const yaw = Math.atan2(2 * (r.chQ.w * r.chQ.y + r.chQ.x * r.chQ.z), 1 - 2 * (r.chQ.x ** 2 + r.chQ.y ** 2)), C = this.at(r, 2), lag = clamp(s.leanV * 0.05, -0.16, 0.16), arm = (x: number, y: number, z2: number) => v3(x, y, z2).applyQuaternion(Q(yaw, 0, bank * 0.35)).add(C);

@@ -2,13 +2,14 @@ import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, DynamicDrawUs
 import { readBreak } from '../game/autoplay';
 import { clamp, damp, lerp, smooth } from '../game/rng';
 import type { Game } from '../game/state';
+import type { Lineup } from '../lineup/npc';
 import { readPeel, type Peel, type Wave } from '../world/waves';
 import type { SharedUniforms } from '../world/uniforms';
 
 const N = 1500;
 const GOLD = new Color(0xffc24a), ROSE = new Color(0xff3f7a), MINT = new Color(0x4dffc3), ICE = new Color(0x8fd0ff), WHITE = new Color(0xffffff);
 
-export interface BreakReport { way: 'rip' | 'shoulder' | 'lull' | 'heavy'; headline: string; detail: string; nextSet: number; setRunning: boolean; wave: { peel: Peel; eta: number } | null }
+export interface BreakReport { way: 'rip' | 'shoulder' | 'lull' | 'heavy'; headline: string; detail: string; nextSet: number; setRunning: boolean; wave: { peel: Peel; eta: number } | null; turn: string }
 
 /**
  * Focus mode. The reading of the sea is drawn in points of light floating on the water: gold = the way out,
@@ -19,7 +20,7 @@ export class Focus {
   private pos = new Float32Array(N * 3); private col = new Float32Array(N * 3); private info = new Float32Array(N * 2); private n = 0; private time = 0;
   private plan: ReturnType<typeof readBreak>; private g: BufferGeometry; private mat: ShaderMaterial;
   private jit: Float32Array;
-  constructor(shared: SharedUniforms, scene: Scene, private game: Game) {
+  constructor(shared: SharedUniforms, scene: Scene, private game: Game, private lineup: Lineup | null = null) {
     this.plan = readBreak(game);
     this.jit = new Float32Array(N * 3).map(() => Math.random() * 2 - 1);
     const g = (this.g = new BufferGeometry());
@@ -63,7 +64,7 @@ export class Focus {
       this.put(x, s, c, open ? 0.7 : 0.9, (open ? 0.55 : 0.8) * pulse * (0.35 + 0.65 * clear), fog * 9);
     }
     // The way out: gold lights streaming seaward, then across to the take-off spot.
-    if (!G.rides.length || G.s < peakS) {
+    if (!this.isOut()) {
       const seat = this.seat(), top = peakS + 16, from = G.s < 0 ? -G.s * -1 : G.s, sx = G.s < top - 8 ? G.x : seat.x;
       const path: [number, number][] = [[sx, from]]; if (G.s < 24) path.push([lerp(sx, out, 0.8), Math.max(6, from + 6)], [out, 26]); else if (G.s < top - 8) path.push([out, Math.min(top, G.s + 26)]);
       if (G.s < top - 8) path.push([out, top]); path.push([lerp(out, seat.x, 0.55), top + 4], [seat.x, seat.s]);
@@ -87,8 +88,13 @@ export class Focus {
     void ride;
     this.g.setDrawRange(0, this.n); for (const a of ['position', 'tint', 'info']) (this.g.attributes[a] as BufferAttribute).needsUpdate = true;
   }
+  /** Past the breaking waves, where the question is whose turn it is instead of how to get out. */
+  private isOut() { const { peakS } = this.plan, L = this.lineup, back = L ? Math.min(...L.spots.map((p) => p.s)) - 8 : peakS; return this.game.s > Math.min(back, peakS); }
   /** Just outside the peak, on the side the next good wave opens to. */
   seat(): { x: number; s: number } {
+    // With people out, your place in the queue. At the front of it, or once a wave is yours, the take-off spot itself.
+    const L = this.lineup; if (L && L.playerRank > 0 && !L.yours) return L.spots[Math.min(L.playerRank, L.spots.length - 1)];
+    const go = L?.yours ?? (L && this.target()), t = L && go ? L.map.takeoff(go, 4) : null; if (t) return t;
     const w = this.target(), { peakX, peakS } = this.plan; if (!w) return { x: peakX, s: peakS + 5 };
     const p = readPeel(w, peakX), side = p.peel === 'left' ? 1 : p.peel === 'right' ? -1 : p.pos < p.neg ? 1 : -1, s = w.forecast!.s[clamp(Math.round(peakX + 256), 0, 511)];
     return { x: peakX + side * 4, s: (s > 20 ? s : peakS) + 4 };
@@ -108,6 +114,11 @@ export class Focus {
     for (const w of f.waves) if (w.set) { const d = f.slice(w, peakX).s - peakS; if (d > 0) { const eta = d / 6.6; if (eta < 16) setRunning = true; nextSet = Math.min(nextSet, eta); } }
     if (nextSet > 900) { const q = f.upcoming().find((u) => u.set); if (q) nextSet = q.at - f.time + travel; }
     const w = this.target(), wave = w ? { peel: readPeel(w, peakX).peel, eta: Math.max(0, (f.slice(w, peakX).s - peakS) / 6.6) } : null;
-    return { way: S.kind, headline: G.insight < 0.12 ? 'Reading the water' : T[S.kind][0], detail: G.insight < 0.12 ? 'Keep watching.' : T[S.kind][1], nextSet, setRunning, wave };
+    const L = this.lineup, r = L?.playerRank ?? 0, turn = L && G.insight >= 0.12 ? `${L.surfers.length} people out. Sit behind them and wait your turn.` : '';
+    if (this.isOut()) {
+      const [headline, detail] = L?.yours ? ['This one is yours', 'They are leaving it to you. Turn round and paddle.'] : r === 0 ? ['You are next', 'Take the next good one from the mint ring.'] : [`${r} ahead of you`, 'Wait at the mint ring. You move up as they catch waves.'];
+      return { turn: L && L.tension > 0.35 ? 'They are getting annoyed. Give them room.' : '', way: S.kind, headline, detail, nextSet, setRunning, wave };
+    }
+    return { turn, way: S.kind, headline: G.insight < 0.12 ? 'Reading the water' : T[S.kind][0], detail: G.insight < 0.12 ? 'Keep watching.' : T[S.kind][1], nextSet, setRunning, wave };
   }
 }

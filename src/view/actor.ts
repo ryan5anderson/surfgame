@@ -1,22 +1,23 @@
-import { Euler, Quaternion, Vector3, type Group, type Scene } from 'three';
+import { Euler, Matrix4, Quaternion, Vector3, Vector4, type Group, type Scene } from 'three';
 import type { Game } from '../game/state';
 import { clamp, damp, smooth } from '../game/rng';
 import { makeFigure } from '../surfer/body';
-import { makeBoard, type BoardId } from '../surfer/boards';
+import { BOARDS, makeBoard, outline, type BoardId } from '../surfer/boards';
 import type { Ride } from '../surfer/ride';
 import type { Figure, FigureStyle, PoseInput } from '../surfer/types';
 import type { SharedUniforms } from '../world/uniforms';
+import { Wake } from './wake';
 
 export interface Placement { x: number; s: number; y: number; heading: number; pitch: number; tilt: number }
 
 const e = new Euler(), q = new Quaternion();
 /** One person with their board, placed on land, water or a wave face. */
 export class Actor {
-  readonly fig: Figure; readonly board: Group;
+  readonly fig: Figure; readonly board: Group; readonly wake: Wake;
   private wet = 0; private rot = new Quaternion(); private fresh = true;
-  constructor(shared: SharedUniforms, scene: Scene, style: FigureStyle, id: BoardId) {
+  constructor(protected shared: SharedUniforms, scene: Scene, style: FigureStyle, private id: BoardId) {
     this.fig = makeFigure(shared, style); this.board = makeBoard(shared, id);
-    this.fig.setBoard(id); this.fig.boardMount.add(this.board); scene.add(this.fig.root);
+    this.fig.setBoard(id); this.fig.boardMount.add(this.board); scene.add(this.fig.root); this.wake = new Wake(shared, scene, this.fig.root, BOARDS[id]);
   }
   place(p: Placement, pose: PoseInput, dt: number, o: { ground?: { y: number; slope: number } | null; wet?: boolean; spin?: Quaternion | null; visible?: boolean } = {}) {
     const root = this.fig.root; root.visible = o.visible ?? true;
@@ -27,16 +28,26 @@ export class Actor {
     const g = o.ground; this.fig.setGround(g ? g.y : null, -p.s, g ? g.slope : 0);
     this.fig.pose(pose, dt, this.fresh); this.fresh = false;
   }
+  /** Tells the water where this deck is, so it is never drawn over it. */
+  protected keepDry(on: boolean) {
+    const u = this.shared.u, z = BOARDS[this.id]; (u.uDrySize.value as Vector4).set(z.width * 0.5, z.len * 0.5, on ? 1 : 0, 0.3); if (!on) return;
+    this.fig.root.updateMatrixWorld(true); (u.uDry.value as Matrix4).copy(this.board.matrixWorld).invert();
+    const o = u.uDryOut.value as number[]; for (let i = 0; i < 17; i++) o[i] = outline(this.id, i / 16) * 0.97;
+  }
   snap() { this.fresh = true; }
   dispose() {
     this.board.traverse((m) => { const k = m as unknown as { geometry?: { dispose(): void }; material?: { dispose(): void } }; k.geometry?.dispose(); k.material?.dispose(); });
-    this.fig.dispose();
+    this.wake.dispose(); this.fig.dispose();
   }
 }
 
-/** Board attitude on a sloping wave face, from the ride. */
-export function rideAttitude(r: Ride): { pitch: number; tilt: number } {
-  return { pitch: Math.atan(r.slope * Math.cos(r.heading)) * 0.92, tilt: Math.atan(r.slope * Math.sin(r.heading)) * 0.8 };
+/** How a board of this length lies on the wave: resting on the water at nose and tail instead of cutting through it. */
+export function rideAttitude(r: Ride): { pitch: number; tilt: number; y: number } {
+  const L = r.spec.len, sx = Math.sin(r.heading), cs = Math.cos(r.heading), at = (d: number, e = 0) => r.surfaceAt(r.x + sx * d + cs * e, r.s + cs * d - sx * e);
+  const f = L * 0.36, b = -L * 0.40, yf = at(f), yb = at(b), k = (yf - yb) / (f - b), w = r.spec.width * 0.5, roll = (at(0, -w) - at(0, w)) / (2 * w);
+  const tilt = clamp(Math.atan(roll), -0.95, 0.95) * 0.92, across = Math.tan(tilt);
+  let y = -9; for (let i = 0; i <= 6; i++) { const d = b + ((f - b) * i) / 6; for (let j = -1; j <= 1; j++) y = Math.max(y, at(d, j * w * 0.8) - k * d + across * j * w * 0.8 - (j ? 0.03 : 0)); }
+  return { pitch: Math.atan(k), tilt, y: y - 0.01 };
 }
 export function ridePose(r: Ride, look: number): PoseInput {
   const p: PoseInput = { name: 'ride', t: 0, lean: r.lean, turn: r.turn, crouch: r.crouch, weight: 0, look, effort: 0 };
@@ -76,8 +87,8 @@ export class PlayerActor extends Actor {
         p.y -= d.kind === 'duck' ? down * down * (0.35 + 0.75 * g.spec.diveDepth) : down * 0.12; break;
       }
       case 'ride': {
-        const r = g.ride!, a = rideAttitude(r); p.pitch = a.pitch; p.tilt = a.tilt;
-        this.weight = damp(this.weight, inp.my, 5, dt); pose = ridePose(r, clamp(look, -1.5, 1.5)); pose.weight = this.weight; break;
+        const r = g.ride!, a = rideAttitude(r); p.pitch = a.pitch; p.tilt = a.tilt; p.y = a.y;
+        this.weight = damp(this.weight, inp.my, 5, dt); pose = ridePose(r, clamp(look, -1.5, 1.5)); pose.weight = this.weight; pose.tiltRoll = a.tilt; pose.tiltPitch = a.pitch; break;
       }
       case 'under': {
         const h = g.hold!; if (h.time < dt * 2) { this.fallT = 0; this.tum.identity(); }
@@ -93,6 +104,8 @@ export class PlayerActor extends Actor {
     }
     void smooth; void this.popped;
     this.place(p, pose, dt, { ground, wet, spin: turn });
+    this.keepDry(g.mode === 'paddle' || (g.mode === 'ride' && g.ride?.status !== 'wipe'));
+    this.wake.update(dt, g.ride, g.mode === 'ride' || g.mode === 'paddle' || g.mode === 'foam', pose.lean);
     return p;
   }
   private deadT = 0;

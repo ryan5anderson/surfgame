@@ -57,7 +57,7 @@ const STYLE: Record<BoardId, { base: number; a: number; b: number; nose: number;
 };
 
 /** Half-width of the outline at t (0 = tail, 1 = nose), as a fraction of full half-width. */
-function outline(id: BoardId, t: number): number {
+export function outline(id: BoardId, t: number): number {
   const s = STYLE[id];
   const w = s.wide;
   if (t > w) return Math.pow(Math.max(0, 1 - Math.pow((t - w) / (1 - w), 2.1)), 0.5 * s.nose + 0.12);

@@ -3,3 +3,4 @@ dist
 tests/shots
 docs/reference
 *.log
+__pycache__

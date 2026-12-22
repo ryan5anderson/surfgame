@@ -17,6 +17,7 @@ export interface Wave {
   H: Float32Array;
   st: Float32Array;
   b: Float32Array;
+  shown: Float32Array; // b eased along the wave, as it is drawn
   age: number;
   fade: number; // 0..1, grows after spawn
   focus: Float32Array; // along-crest height variation
@@ -39,6 +40,10 @@ export interface SurfacePoint {
 }
 
 let nextId = 1;
+
+const knot = (i: number, k: number) => { const v = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return (v - Math.floor(v)) * 2 - 1; };
+/** Smooth 1D noise, -1..1. */
+const wob = (x: number, k: number) => { const i = Math.floor(x), f = x - i; return lerp(knot(i, k), knot(i + 1, k), f * f * (3 - 2 * f)); };
 
 export class WaveField {
   readonly bed: Seabed;
@@ -89,7 +94,7 @@ export class WaveField {
     const p1 = range(this.r, 0, 6.28), p2 = range(this.r, 0, 6.28);
     const w: Wave = {
       id: nextId++, slot, H0, set, tilt, age: 0, fade: 0, forecast: null,
-      s: new Float32Array(NX), H: new Float32Array(NX), st: new Float32Array(NX), b: new Float32Array(NX),
+      s: new Float32Array(NX), H: new Float32Array(NX), st: new Float32Array(NX), b: new Float32Array(NX), shown: new Float32Array(NX),
       focus: new Float32Array(NX),
     };
     for (let i = 0; i < NX; i++) {
@@ -203,14 +208,19 @@ export class WaveField {
     });
   }
 
-  /** Copy wave state into the texture the shaders read. */
+  /** Copy wave state into the texture the shaders read, and note the breaking stage as drawn. */
   upload() {
     const t = this.tex;
     t.fill(0);
     for (const w of this.waves) {
       let o = w.slot * NX * 4;
+      const b = w.b;
       for (let i = 0; i < NX; i++, o += 4) {
-        t[o] = w.s[i]; t[o + 1] = w.H[i]; t[o + 2] = w.st[i]; t[o + 3] = w.b[i];
+        // The breaking stage is eased along the wave, so a section that shuts down at once still tapers into its neighbours.
+        let v = b[i]; if (i > 3 && i < NX - 4 && (b[i - 4] !== v || b[i + 4] !== v)) v = (b[i - 4] + 2 * b[i - 3] + 3 * b[i - 2] + 4 * b[i - 1] + 5 * v + 4 * b[i + 1] + 3 * b[i + 2] + 2 * b[i + 3] + b[i + 4]) / 25;
+        // A lip never throws evenly. Done here and not in the shader, so boards rest on the same water that is drawn.
+        if (v > 0.02 && v < 1) v = clamp(v + smooth(0, 0.3, v) * (0.12 * wob(i * 0.21 + this.time * 0.35, w.slot) + 0.08 * wob(i * 0.55 - this.time * 0.5, w.slot + 40)), 0.02, 1);
+        t[o] = w.s[i]; t[o + 1] = w.H[i]; t[o + 2] = w.st[i]; t[o + 3] = w.shown[i] = v;
       }
     }
   }

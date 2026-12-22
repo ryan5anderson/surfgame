@@ -72,6 +72,16 @@ export class Ride {
     for (const w of this.field.waves) if (w !== this.wave) this.y += this.field.waveY(w, this.x, this.s);
   }
 
+  private readonly near = { s: 0, H: 0, st: 0, b: 0, hol: 0 };
+  /** Breaking stage at x, as drawn. */
+  shownAt(x: number): number { const i = clamp(Math.floor(x + 256), 0, 510), k = this.wave.shown; return lerp(k[i], k[i + 1], clamp(x + 256 - i)); }
+  /** Water height on this wave's face at any point near the rider. */
+  surfaceAt(x: number, s: number): number {
+    const q = this.field.slice(this.wave, x, this.near); q.b = this.shownAt(x);
+    let y = faceY(q, q.s - s) + this.field.chop(x, s);
+    for (const w of this.field.waves) if (w !== this.wave) y += this.field.waveY(w, x, s); return y;
+  }
+
   popUp(): boolean {
     if (this.status !== 'prone') return false;
     this.status = 'popup'; this.pop = 0;

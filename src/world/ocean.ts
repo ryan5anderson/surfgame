@@ -6,7 +6,7 @@ import { NX } from './bathymetry';
 import { COMMON_GLSL, GLINTS_GLSL } from './common.glsl';
 import { FoamMap, MAP, WAVE_TEX_GLSL } from './foammap';
 import { PROFILE_GLSL } from './profile.glsl';
-import type { SharedUniforms } from './uniforms';
+import { DECK_GLSL, type SharedUniforms } from './uniforms';
 import { MAX_WAVES, type WaveField } from './waves';
 
 const VERT_COMMON = /* glsl */ `
@@ -45,7 +45,7 @@ ${COMMON_GLSL}
 ${GLINTS_GLSL}
 uniform sampler2D uFoam,uBed;
 uniform vec3 uDeep,uMid,uShallow,uGlow,uFoamCol,uFoamShade,uSandWet;
-uniform float uWind; uniform vec4 uBody;
+${DECK_GLSL}uniform float uWind; uniform vec4 uBody;
 varying vec3 vW,vN; varying vec4 vWave; varying vec3 vFace; varying float vHole;
 void main(){
   #ifndef SHEET
@@ -53,6 +53,7 @@ void main(){
   #else
   if(vHole>.03) discard; // another wave's strip owns this patch
   #endif
+  if(onDeck(vW)) discard; // boards stay dry however the water twists under them
   float x=vW.x,s=-vW.z;
   vec3 toCam=cameraPosition-vW; float dist=length(toCam); vec3 V=toCam/dist;
   vec3 N=normalize(vN); if(!gl_FrontFacing) N=-N;
@@ -64,14 +65,17 @@ void main(){
   float front=sheet*smoothstep(-.02,.03,u)*seam;
 
   // Ripples: broad swirls plus fine texture, calmer far away to avoid shimmer.
-  float near1=1./(1.+dist*.0035), near2=1./(1.+dist*.03);
+  float near1=1./(1.+dist*.0035), near2=1./(1.+dist*.03), mid1=1./(1.+dist*.011), mid2=1./(1.+dist*.022), soft=smoothstep(10.,130.,dist);
   vec2 r0=texture2D(uNormals,vec2(x*.0085,s*.013)+vec2(.002,.006)*uTime).xy*2.-1.;
   vec2 p=vec2(x,s);
   vec2 r1=texture2D(uNormals,p*.031+vec2(.011,.016)*uTime).xy*2.-1.;
   vec2 r2=texture2D(uNormals,p*.083+vec2(-.018,.021)*uTime).xy*2.-1.;
   vec2 r3=texture2D(uNormals,p*.29+vec2(.03,-.04)*uTime).xy*2.-1.;
   float rough=mix(1.15,.75,clamp(uWind*.5+.5,0.,1.));
-  vec2 rip=(r0*.55+r1*.44+r2*.22)*near1+r3*.16*near2;
+  // Rounded, pillowy swells carry the surface; the fine ripples only live close to the camera.
+  vec3 pw1=texture2D(uPuffs,p*vec2(.030,.043)+r0*.03+vec2(.004,.011)*uTime).xyz, pw2=texture2D(uPuffs,p*vec2(.085,.12)+r1*.02+vec2(-.008,.017)*uTime).xyz;
+  vec2 rip=r0*.55*near1+r1*.40*mid1+r2*.20*mid2+r3*.16*near2+(pw1.xy*2.-1.)*.20*mid1+(pw2.xy*2.-1.)*.13*mid2;
+  float pillow=pw1.z*.6+pw2.z*.4;
   // On the face the texture is pulled up into long glassy streaks.
   vec2 fuv=vec2(x*.16,vFace.y*.030-uTime*.10);
   vec2 fr=texture2D(uNormals,fuv).xy*2.-1.; float streak=texture2D(uNoise,vec2(x*.16,vFace.y*.016-uTime*.07)).r*.5+texture2D(uNoise,vec2(x*.55,vFace.y*.022-uTime*.095)).r*.5;
@@ -82,7 +86,7 @@ void main(){
 
   float nv=max(dot(n,V),0.02);
   float fres=.025+.975*pow(1.-nv,4.6); fres*=mix(.86,.5,faceK);
-  vec3 R=reflect(-V,n); R.y=abs(R.y)*.96+.02; R=normalize(R);
+  vec3 R=reflect(-V,n); R.y=abs(R.y)*.96+.02; R.y=mix(R.y,R.y*.55+.13,soft*(1.-.6*smoothstep(500.,1800.,dist))); R=normalize(R); // far water is a blur of many small mirrors
   vec3 refl=skyBase(R);
 
   // Body colour: shallow tint, darker troughs, light travelling through thin upper faces.
@@ -91,6 +95,9 @@ void main(){
   float shal=exp(-max(depth,0.)*.55)*(1.-smoothstep(150.,240.,s));
   float swirl=texture2D(uNoise,p*.011+r1*.02+uTime*.002).a*.6+texture2D(uNoise,p*.034+r2*.02).r*.4;
   vec3 body=mix(uDeep,uMid,clamp(.06+.30*n.y*nv+rip.y*.5+smoothstep(.40,.68,swirl)*.42,0.,1.));
+  if(faceK>0.) pillow=mix(pillow,texture2D(uPuffs,vec2(x*.050,vFace.y*.022-uTime*.045)).z*.6+texture2D(uPuffs,vec2(x*.15,vFace.y*.05-uTime*.10)).z*.4,faceK*.85);
+  float pk=mix(1.,.35,smoothstep(20.,160.,dist));
+  body*=mix(1.,.66+.50*smoothstep(.12,.62,pillow),pk); body+=(uMid*.42+uGlow*.045)*smoothstep(.45,.86,pillow)*pk;
   body=mix(body,uShallow,shal*.62);
   body*=mix(1.,.62,bed.g*smoothstep(8.,30.,s)*(1.-smoothstep(120.,165.,s)));
   float back=.45+.55*pow(max(dot(-V,normalize(vec3(uSunDir.x,.12,uSunDir.z))),0.),2.);
@@ -112,8 +119,8 @@ void main(){
   float sp=max(dot(R,uSunDir),0.);
   col+=uSun*(pow(sp,900.)*2.6+pow(sp,90.)*.16)*(1.-cave)*(1.-.85*faceK);
   float track=pow(max(dot(normalize(R+vec3(0.,.0,0.)),uSunDir),0.),14.);
-  vec3 gl=glints(p,2.6,3.6,V,.40)+glints(p+3.,1.1,5.5,V,.36)+glints(p+9.,.3,9.,V,.34);
-  col+=gl*uSparkle*(track*1.7+thin*.8+.09*smoothstep(.45,.65,swirl)+.03)*(1.-smoothstep(120.,420.,dist));
+  vec3 gl=glints(p,2.6,3.6,V,.40)+glints(p+3.,1.1,5.5,V,.36)+glints(p+9.,.3,9.,V,.34)+glints(p+5.,5.5,2.3,V,.34)*.8;
+  col+=gl*uSparkle*(track*1.7+thin*.8+.12*smoothstep(.45,.65,swirl)+.12*smoothstep(.5,.85,pillow)+.04)*(1.-smoothstep(120.,420.,dist));
 
   // Foam: thick where fresh, breaking up into lace as it ages.
   vec2 fm=texture2D(uFoam,vec2((x+256.)/512.,(s+14.)/256.)).rg;
@@ -125,8 +132,16 @@ void main(){
   fm*=1.-air; // no floating foam on a face that is still throwing
   float f=pow(max(fm.r,0.),1.35);
   float bore=sheet*smoothstep(.84,1.0,b)*smoothstep(-.80,-.05,u)*(1.-smoothstep(.60,.70,u));
-  float tip=front*smoothstep(.10,.4,b)*(1.-smoothstep(1.,1.2,b))*(1.-smoothstep(.0,.035+.07*b,abs(u-.355)));
+  // The falling edge of the lip: torn into fingers, white on top, lit through from behind underneath.
+  float lipOn=front*smoothstep(.06,.30,b)*(1.-smoothstep(.90,1.05,b));
+  float dm=u<.36?(.36-u)*3.6:(u-.36)*5.6; // rough distance to the edge, in wave heights
+  float teeth=texture2D(uNoise,vec2(x*.085,dm*.16-uTime*.10)).g*.62+texture2D(uNoise,vec2(x*.24+.3,dm*.42-uTime*.22)).g*.38;
+  float torn=lipOn*smoothstep(.42,.72,b)*max(0.,teeth-.47)*.75; // only once the lip hangs free of the face
+  if(torn>.0&&dm<torn) discard;
+  float tip=lipOn*step(u,.362)*(1.-smoothstep(.02,.16+.75*b*teeth,dm-torn));
+  float under2=lipOn*smoothstep(.358,.364,u)*(1.-smoothstep(.05,.62,dm));
   float feather=sheet*smoothstep(.86,1.,st)*(1.-smoothstep(1.,1.1,b))*(1.-smoothstep(.02,.13,abs(u-.03)))*.55;
+  col=mix(col,uGlow*(.34+.5*st2)*(.5+.5*back)+uFoamCol*.10,under2*.8*(1.-.6*smoothstep(.0,.25,.25-dm)));
   float cover=max(max(f*1.05,bore*1.25),max(tip*1.1,feather));
   float thick=smoothstep(.0,.40,cover*1.42-1.06+lace*.80+grain*.20);
   float lt=1.02-fm.g*.70; float old=smoothstep(lt,lt+.26,lace)*(.25+.45*fm.g)*smoothstep(.02,.15,fm.g)*(.25+.65*smoothstep(.36,.6,texture2D(uNoise,p*.012+.4).r))*(1.-smoothstep(.8,1.,cover));
@@ -279,8 +294,7 @@ export class Ocean {
         float gOwn; // height from this wave alone
         vec3 sheetPt(float u,float x,int k,out vec4 w){
           w=waveSlice(x,k);
-          float rag=(n3(vec2(x*.045,uTime*.02+float(k)*.37))*.5+n3(vec2(x*.17,uTime*.03))*.35);
-          float b=w.w>.02&&w.w<1.?clamp(w.w+rag*.22*smoothstep(0.,.3,w.w),0.02,1.):w.w; w.w=b;
+          float b=w.w; // already uneven along the wave: see WaveField.upload
           vec2 q;
           if(u<0.){ float bk=1.2*backW(w.y,w.z); q=vec2(u*bk,plainY(u*bk,w.y,w.z)); }
           else q=frontPt(u,w.y,w.z,b,uHollow);
@@ -293,6 +307,11 @@ export class Ocean {
             float env=u<0.?smoothstep(-.55,0.,u)*.55:(1.-smoothstep(.5,.66,u));
             float a=smoothstep(.05,.95,textureLod(uPuffs,vec2(x*.046,u*.28-uTime*.12),3.).b)*.8+textureLod(uPuffs,vec2(x*.12+.3,u*.6-uTime*.22),3.).b*.4-.52;
             float am=w.y*(.5+.35*burst)*a*env*bo; q+=vec2(.95*max(u,0.)+.10,.9)*am;
+          }
+          if(b>.05&&b<1.1&&u>0.){
+            float tw=(u-.36)/(u<.36?.13:.07); tw=exp(-tw*tw)*smoothstep(.2,.6,b)*(1.-smoothstep(.93,1.1,b));
+            float fg=n3(vec2(x*.055,uTime*.09+float(k)*.3))*.6+n3(vec2(x*.16,uTime*.15))*.5;
+            q+=w.y*tw*vec2(.16*fg,-.10-.20*fg);
           }
           float s=w.x-q.x; gOwn=q.y;
           return vec3(x,q.y+seaY(vec2(x,s),k),-s);

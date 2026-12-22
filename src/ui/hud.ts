@@ -26,7 +26,7 @@ export class Hud {
         <div id="hint" class="fade"></div><div id="say" class="fade"></div>
         <svg id="cue" class="fade" viewBox="-100 -100 200 200"><circle id="cuet" r="30" fill="none" stroke="#fff" stroke-width="3.5"/><circle id="cuer" r="80" fill="none" stroke="#fff" stroke-width="2.5"/><text id="cuek" y="7" text-anchor="middle" fill="#fff" font-size="21" font-weight="600">C</text></svg>
         <div id="tricks"></div><div id="ride" class="fade"><div class="n"></div><div class="t"></div></div><div id="tally" class="fade"></div>
-        <div id="read" class="fade"><h2></h2><p></p><div id="sets"></div><div id="eta"></div><div id="legend"><i style="color:var(--gold);margin-left:0"></i>Way out<i style="color:var(--mint)"></i>Take off, open face<i style="color:var(--rose)"></i>Shuts down</div></div></div>
+        <div id="read" class="fade"><h2></h2><p></p><div id="sets"></div><div id="eta"></div><div id="turn"></div><div id="legend"><i style="color:var(--gold);margin-left:0"></i>Way out<i style="color:var(--mint)"></i>Take off, open face<i style="color:var(--rose)"></i>Shuts down</div></div></div>
       <section id="menu" class="panel"><div class="col"><h1>Surf</h1><p class="day"></p><div class="boards"></div><p class="blurb"></p><div class="stats"></div><div class="row"><button class="go">Walk down</button><button class="alt">Another day</button></div></div></section>
       <section id="end" class="panel"><div class="col"><h2></h2><p class="day"></p><ul id="log"></ul><div class="row"><button class="go">Back to the car</button></div></div></section>
       <section id="pause" class="panel"><div class="col"><h2>Paused</h2><label>Sound<input id="s-vol" type="range" min="0" max="1" step=".05"></label><label>Music<input id="s-mus" type="range" min="0" max="1" step=".05"></label><label>Mouse speed<input id="s-sen" type="range" min=".3" max="2.2" step=".05"></label><label>Detail<button id="s-q" class="alt"></button></label>
@@ -81,7 +81,7 @@ export class Hud {
     const h = key && this.allowed[key] ? html : ''; if (h !== this.hintNow) { if (h) el('#hint').innerHTML = h; el('#hint').classList.toggle('on', !!h); this.hintNow = h; }
   }
 
-  update(dt: number, g: Game, focus: number, rep: BreakReport | null) {
+  update(dt: number, g: Game, focus: number, rep: BreakReport | null, yours = false) {
     const set = (s: string, v: number) => el(s).setAttribute('stroke-dasharray', `${Math.max(0.01, v * 100)} 200`);
     set('#sta', g.stamina); set('#bre', g.breath); el('#sta').setAttribute('stroke', g.stamina < 0.22 ? '#ffc95c' : '#eef3ff'); el('#bre').setAttribute('stroke', g.breath < 0.3 ? '#ff5d8a' : '#6fd0ff');
     el('#bre').classList.toggle('on', g.mode === 'under' || g.breath < 0.97);
@@ -101,6 +101,7 @@ export class Hud {
       const back = Math.cos(g.heading) < 0;
       if (show) this.hint('dive', g.spec.dive === 'duck' ? '<kbd>C</kbd> to duck dive as the ring closes' : '<kbd>C</kbd> to turtle roll as the ring closes', 8);
       else if (g.condition === 'dazed' || g.condition === 'lungs') this.hint('goin', 'Turn round and paddle for the beach', 9);
+      else if (yours && !back) this.hint('yours', 'This wave is yours. Turn round and paddle in', 99);
       else if (back) this.hint('catch', 'Hold <kbd>Shift</kbd> and <kbd>W</kbd> as the wave lifts you', 6);
       else if (g.stamina < 0.2) this.hint('tired', 'Stop paddling to get your energy back', 4);
       else if (g.idle > 3) this.hint('sit', '<kbd>F</kbd> shows where to sit. <kbd>Q</kbd> <kbd>E</kbd> look down the line', 5);
@@ -117,6 +118,7 @@ export class Hud {
       if (know) { for (const w of f.waves) bar((f.slice(w, px).s - 90) / 6.6, w.H0, w.set); for (const q of f.upcoming()) bar(q.at - f.time + 340 / 6.6, q.H0, q.set); }
       el('#sets').innerHTML = m;
       const pe = rep.wave && rep.wave.eta < 25 ? { left: 'This one goes left.', right: 'This one goes right.', both: 'This one goes both ways.', closeout: 'This one shuts down. Let it go.' }[rep.wave.peel] : '';
+      const tu = el('#turn'); if (tu.textContent !== rep.turn) tu.textContent = rep.turn;
       el('#eta').textContent = !know ? '' : rep.setRunning ? `Set coming through. ${pe}` : `Next set in about ${Math.max(5, Math.round(rep.nextSet / 5) * 5)} s.`;
     }
   }

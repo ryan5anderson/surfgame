@@ -1,4 +1,5 @@
 import { RideBrain } from '../lineup/brain';
+import type { Lineup } from '../lineup/npc';
 import { wrap } from '../surfer/ride';
 import { readPeel, type Wave } from '../world/waves';
 import { idleInput, type Input } from './input';
@@ -26,8 +27,27 @@ export class Autoplay {
   private target: Wave | null = null; private brain: RideBrain | null = null; private side: 1 | -1 = 1; private stuck = 0;
   readonly plan: ReturnType<typeof readBreak>;
   log: string[] = [];
-  constructor(private g: Game, private o: { rides: number; diveWell?: boolean; reckless?: boolean; sit?: number; edge?: number } = { rides: 1 }) { this.plan = readBreak(g); }
+  constructor(private g: Game, private o: { rides: number; diveWell?: boolean; reckless?: boolean; sit?: number; edge?: number; lineup?: Lineup; rude?: boolean } = { rides: 1 }) { this.plan = readBreak(g); }
 
+  private way = { x: 0, s: 0 };
+  /** Among other people: sit where the queue says, and go when a wave is offered or nobody else wants it. */
+  private queue(inp: Input, L: Lineup): Input {
+    const g = this.g, f = g.field, rude = this.o.rude;
+    if (this.goal !== 'catch') for (const w of f.waves) {
+      const t = L.map.takeoff(w, 5); if (!w.set || !t || t.eta > 8 || t.eta < 4.5 || Math.hypot(g.x - t.x, g.s - t.s) > 16) continue;
+      if (rude || L.yours === w || !L.surfers.some((c) => c.wave === w && !c.backup)) { this.target = w; this.side = t.dir; this.goal = 'catch'; break; }
+    }
+    if (this.goal === 'catch') {
+      const w = this.target!, t = L.map.takeoff(w, 5), i = clamp(Math.round(g.x + 256), 0, 511);
+      if (!t || t.eta < -1.8 || w.s[i] < g.s - 3) { this.goal = 'lineup'; this.stuck++; return inp; }
+      const now = w.s[i] - g.s < f.speedAt(w, g.x) * 2.2 - g.spec.sprint * 1.45 + 1 + 0.3 * w.H0, dx = t.x - g.x, ds = t.s - g.s;
+      if (!now && t.eta > 4 && Math.hypot(dx, ds) > 2) { this.steer(inp, Math.atan2(dx, ds)); inp.my = 1; return inp; }
+      this.steer(inp, Math.PI - this.side * 0.25); inp.my = now ? 1 : 0; inp.sprint = now; return inp;
+    }
+    const p = L.spots[rude ? 0 : Math.min(L.playerRank, L.spots.length - 1)], v = L.map.route(g.x, g.s, p.x, p.s, this.way), dx = v.x - g.x, ds = v.s - g.s, d = Math.hypot(dx, ds);
+    if (d > 2.4) { const e = this.steer(inp, Math.atan2(dx, ds)); inp.my = e < 1.2 ? 1 : 0; inp.sprint = d > 25 && g.stamina > 0.6; } else this.steer(inp, 0);
+    return inp;
+  }
   private steer(inp: Input, h: number) { const e = wrap(h - this.g.heading); inp.mx = clamp(e * 2.5, -1, 1); return Math.abs(e); }
 
   step(dt: number): Input {
@@ -57,6 +77,7 @@ export class Autoplay {
       const when = g.spec.dive === 'duck' ? DIVE.duckBest : DIVE.rollBest + 0.1;
       if (hit.eta <= when) { inp.diveHit = true; return inp; }
     }
+    if (this.goal === 'out' && g.rides.length >= this.o.rides) this.goal = 'in';
     if (this.goal === 'out') {
       const dx = out - g.x; this.steer(inp, clamp(dx * 0.05, -0.7, 0.7)); inp.my = 1; inp.sprint = g.stamina > 0.35 && !!hit;
       if (g.s > peakS + 14) { this.goal = 'lineup'; this.log.push(`out ${g.timeOut.toFixed(0)}s`); }
@@ -64,6 +85,7 @@ export class Autoplay {
     }
     if (this.goal === 'lineup' || this.goal === 'wait') {
       if (g.rides.length >= this.o.rides) { this.goal = 'in'; return inp; }
+      if (this.o.lineup) return this.queue(inp, this.o.lineup);
       const f = g.field; let next: Wave | null = null, near = 1e9;
       for (const w of f.waves) { const q = f.slice(w, g.x); const d = q.s - g.s; if (w.set && d > 0 && d < near) { near = d; next = w; } }
       const i = clamp(Math.round(peakX + 256), 0, 511);
@@ -74,6 +96,7 @@ export class Autoplay {
       if (far > 4) { this.steer(inp, Math.atan2(dx, ds)); inp.my = 1; inp.sprint = far > 25 && g.stamina > 0.6; } else this.steer(inp, 0);
       return inp;
     }
+    if (this.goal === 'catch' && this.o.lineup) return this.queue(inp, this.o.lineup);
     if (this.goal === 'catch') {
       const q = g.field.slice(this.target!, g.x), d = q.s - g.s, e = this.steer(inp, Math.PI - this.side * -0.25 * -1);
       inp.my = d < 12 && e < 1.2 ? 1 : 0; inp.sprint = d < 9;

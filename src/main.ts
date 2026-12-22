@@ -1,15 +1,18 @@
 import { PerspectiveCamera, Scene, Vector2, Vector4, WebGLRenderer } from 'three';
+import { Sound } from './audio';
 import { Autoplay } from './game/autoplay';
 import { Controls, idleInput, type Input } from './game/input';
 import { clamp, damp } from './game/rng';
 import { makeSession, type DayKind, type Look, type Session } from './game/session';
 import { Game } from './game/state';
+import { Lineup } from './lineup/npc';
 import { PLAYER_STYLE } from './surfer/body';
 import { BOARD_IDS, type BoardId } from './surfer/boards';
 import { wrap } from './surfer/ride';
 import { Hud, type Settings } from './ui/hud';
 import { PlayerActor } from './view/actor';
 import { CameraRig } from './view/camera';
+import { Crowd } from './view/crowd';
 import { Effects } from './view/effects';
 import { Focus } from './view/focus';
 import { PALETTES } from './view/palettes';
@@ -37,22 +40,23 @@ const under = new Underwater(shared, scene), controls = new Controls(renderer.do
 /** Everything that belongs to one day at the beach. */
 class Day {
   readonly game: Game; readonly ocean: Ocean; readonly spray: Spray; readonly beach: Beach; readonly focus: Focus; readonly fx: Effects; readonly rig: CameraRig; readonly line: (x: number) => number;
+  readonly lineup: Lineup; readonly crowd: Crowd;
   actor!: PlayerActor; frozen = false;
   constructor(readonly session: Session, board: BoardId) {
     this.game = new Game(session, board); const field = this.game.field;
     this.beach = new Beach(shared, field.bed); this.game.setGround({ heightAt: (x, z) => this.beach.heightAt(x, z), solids: SOLIDS });
-    this.ocean = new Ocean(shared, field, settings.quality); this.spray = new Spray(shared, field); this.focus = new Focus(shared, scene, this.game); this.fx = new Effects(this.spray);
+    this.ocean = new Ocean(shared, field, settings.quality); this.spray = new Spray(shared, field); this.lineup = new Lineup(this.game, query.has('alone') ? 1 : !query.has('seed') && (read('surf.last').days ?? 0) < 2 ? 4 : undefined) /* fewer people while learning */; this.crowd = new Crowd(shared, scene, this.lineup); this.focus = new Focus(shared, scene, this.game, this.lineup); this.fx = new Effects(this.spray);
     this.rig = new CameraRig(camera, (x, z) => this.beach.heightAt(x, z)); this.line = makeWaterline(field);
     scene.add(this.beach.group, this.ocean.group, this.spray.points);
     shared.setPalette(PALETTES[session.look]); post.setPalette(PALETTES[session.look]);
     this.setBoard(board);
   }
   setBoard(id: BoardId) { this.game.setBoard(id); this.actor?.dispose(); this.actor = new PlayerActor(shared, scene, PLAYER_STYLE, id); }
-  dispose() { this.actor.dispose(); this.ocean.dispose(); this.spray.dispose(); this.focus.dispose(); this.beach.group.removeFromParent(); this.beach.dispose(); }
+  dispose() { this.actor.dispose(); this.crowd.dispose(); this.ocean.dispose(); this.spray.dispose(); this.focus.dispose(); this.beach.group.removeFromParent(); this.beach.dispose(); }
 }
 
 type Screen = 'menu' | 'play' | 'pause' | 'end';
-let screen: Screen = 'menu', board: BoardId = (query.get('board') as BoardId) ?? read('surf.last').board ?? 'fish', day!: Day, bot: Autoplay | null = null, inp: Input = idleInput(), menuT = 0, endT = 0;
+let screen: Screen = 'menu', board: BoardId = (query.get('board') as BoardId) ?? read('surf.last').board ?? 'fish', day!: Day, sound: Sound | null = null, bot: Autoplay | null = null, inp: Input = idleInput(), menuT = 0, endT = 0;
 if (!BOARD_IDS.includes(board)) board = 'fish';
 
 function nextSession(): Session {
@@ -61,13 +65,13 @@ function nextSession(): Session {
   const gentle = !query.has('seed') && done < 2;
   return makeSession(seed, { look: (query.get('look') as Look) ?? (done === 0 && gentle ? 'night' : undefined), kind: (query.get('kind') as DayKind) ?? (gentle ? (done === 0 ? 'rip' : 'shoulder') : undefined), faceFt: query.has('ft') ? +query.get('ft')! : gentle ? 2.6 + done * 0.6 : undefined });
 }
-function newDay(s = nextSession()) { day?.dispose(); day = new Day(s, board); bot = null; hud.reset(); placeForMenu(); warm(); }
+function newDay(s = nextSession()) { day?.dispose(); day = new Day(s, board); bot = null; if (sound) sound.setGame(day.game); else { sound = new Sound(day.game); sound.setVolume(settings.volume, settings.music); } hud.reset(); placeForMenu(); warm(); }
 function placeForMenu() { const g = day.game; g.x = 2; g.s = -30; g.heading = 0; g.y = day.beach.heightAt(g.x, g.z); day.rig.reset(0); hud.menu(day.session, board); }
 /** Lets foam and spray build up so the sea never starts empty. */
 function warm() { for (let i = 0; i < 90; i++) { day.game.field.step(1 / 20); shared.u.uTime.value = day.game.field.time; day.ocean.update(renderer, 1 / 20, day.game.x); } }
 
 function go(s: Screen) {
-  screen = s; hud.panel(s === 'play' ? null : s);
+  screen = s; sound?.pause(s === 'pause'); hud.panel(s === 'play' ? null : s);
   if (s === 'play') { controls.clearHits(); if (!manual) controls.lock(); } else controls.unlock();
 }
 hud.onBoard = (b) => { board = b; day.setBoard(b); save('surf.last', { ...read('surf.last'), board }); hud.menu(day.session, b); };
@@ -76,7 +80,7 @@ hud.onStart = () => { go('play'); };
 hud.onResume = () => go('play');
 hud.onQuit = () => curtain(() => { newDay(); go('menu'); });
 hud.onAgain = () => curtain(() => { newDay(); go('menu'); });
-hud.onSettings = (s) => { save('surf.settings', s); applyQuality(); };
+hud.onSettings = (s) => { save('surf.settings', s); applyQuality(); sound?.setVolume(s.volume, s.music); };
 function curtain(f: () => void) { hud.veil(1); setTimeout(() => { f(); hud.veil(0); }, manual ? 0 : 900); }
 document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && screen === 'play' && !manual && !bot) go('pause'); });
 renderer.domElement.addEventListener('click', () => { if (screen === 'play') controls.lock(); });
@@ -94,17 +98,20 @@ function resize() {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); (shared.u.uRes.value as Vector2).set(innerWidth * dpr, innerHeight * dpr);
 }
 addEventListener('resize', resize); applyQuality();
+// Browsers only allow sound after a click or a key.
+for (const k of ['pointerdown', 'keydown']) addEventListener(k, () => { if (!manual) sound?.start(); }, { capture: true });
 
 /** One fixed step of the world. */
 function step() {
   const g = day.game;
-  if (screen === 'menu' || screen === 'end') { g.field.step(STEP); if (screen === 'end' && g.mode === 'dead') endT += STEP; }
+  if (screen === 'menu' || screen === 'end') { g.field.step(STEP); day.lineup.update(STEP); g.drain(); if (screen === 'end' && g.mode === 'dead') endT += STEP; }
   else {
     inp = bot ? bot.step(STEP) : controls.read(day.rig.yaw, day.rig.lookY);
-    g.update(STEP, inp); bot?.after();
+    g.update(STEP, inp); day.lineup.update(STEP); bot?.after();
     if (g.ride) day.fx.ride(g.ride, STEP);
+    day.crowd.spray(day.fx, STEP);
     for (const e of g.drain()) {
-      day.fx.event(e, g); hud.event(e, g);
+      day.fx.event(e, g); hud.event(e, g); sound?.event(e);
       if (e.t === 'step' && !e.wet) { const k = e.left ? 0.11 : -0.11; day.beach.footprint(e.x + Math.cos(e.yaw) * -k, e.z - Math.sin(e.yaw) * k, Math.PI - e.yaw, e.left); }
       if (e.t === 'hit') day.rig.shake = Math.max(day.rig.shake, Math.min(1.4, e.H * 0.8)); if (e.t === 'wipe') day.rig.shake = 1.5;
       if (e.t === 'done' || e.t === 'dead') endT = 0;
@@ -132,7 +139,7 @@ function present(dt: number) {
     day.actor.update(g, dt, g.mode === 'ride' ? look * 0.6 + g.ride!.turn * -0.5 : look, inp, Math.asin(clamp(rig.lookY, -1, 1)));
     rig.update(dt, g, controls, { ...inp, focus: focusing }, day.actor.fig);
     day.focus.update(dt, focusing && rig.focus > 0.05);
-    hud.update(dt, g, rig.focus, rig.focus > 0.05 ? day.focus.report() : null);
+    hud.update(dt, g, rig.focus, rig.focus > 0.05 ? day.focus.report() : null, !!day.lineup.yours);
   }
   const h = g.hold, turmoil = g.mode === 'under' && h ? (h.phase === 'tumble' ? 1 - 0.35 * (h.time / h.tumbleFor) : 0.12) : 0, sub = posing ? 0 : rig.submerged;
   under.update(dt, camera, sub, turmoil, g.mode === 'dead' ? 3 + endT * 1.2 : h?.depth ?? 0.6);
@@ -142,12 +149,14 @@ function present(dt: number) {
   s('uBlur', screen === 'menu' ? 0 : Math.max(dazed, sub > 0.5 ? 0.22 : 0, g.mode === 'under' && h?.phase === 'tumble' ? 0.5 : 0)); s('uWobble', dazed + (sub > 0.5 ? 0.35 : 0)); s('uFocus', screen === 'play' ? rig.focus : 0);
   s('uTunnel', g.mode === 'dead' ? 1 : g.mode === 'under' ? low * (0.75 + 0.25 * beat) : g.condition === 'lungs' ? 0.22 + 0.12 * beat : 0, 5); grade.uFade.value = g.mode === 'dead' ? clamp((endT - 1.5) / 4.5) * 0.94 : damp(grade.uFade.value, 0, 3, dt);
   const inSea = g.inWater && g.mode !== 'ride'; (day.ocean.uniforms.uBody.value as Vector4).set(g.x, g.y, g.z, damp((day.ocean.uniforms.uBody.value as Vector4).w, inSea ? (g.mode === 'dive' ? 0.72 : 0.5) : 0, 6, dt));
+  day.crowd.update(dt, camera.position.x, camera.position.z, sub < 0.5);
+  sound?.update(dt, { x: camera.position.x, y: camera.position.y, z: camera.position.z, yaw: posing ? 0 : rig.yaw, submerged: sub }, screen === 'play' ? rig.focus : 0);
   day.beach.update(dt, day.line); day.ocean.update(renderer, dt, g.x);
 }
 let beatP = 0; const menuBeat = (dt: number, low: number) => (beatP += dt * (6 + 7 * low));
 
 newDay(); go('menu');
-if (query.has('play')) { go('play'); if (query.get('play') === 'bot') bot = new Autoplay(day.game, { rides: +(query.get('rides') ?? 1) }); }
+if (query.has('play')) { go('play'); if (query.get('play') === 'bot') bot = new Autoplay(day.game, { rides: +(query.get('rides') ?? 1), lineup: day.lineup }); }
 
 let last = performance.now(), acc = 0;
 renderer.setAnimationLoop((now) => {
@@ -160,9 +169,9 @@ renderer.setAnimationLoop((now) => {
 /** Hooks for tests and screenshots. Add ?manual to stop the clock. */
 (window as unknown as { __g: unknown }).__g = {
   get day() { return day; }, get game() { return day.game; }, get field() { return day.game.field; }, get session() { return day.session; }, get screen() { return screen; }, get bot() { return bot; }, get input() { return inp; },
-  camera, renderer, post, controls, hud, go, newDay, shared, setBot: (o: { rides: number; diveWell?: boolean; reckless?: boolean } | null) => (bot = o ? new Autoplay(day.game, o) : null),
+  camera, renderer, post, controls, hud, go, newDay, shared, setBot: (o: { rides: number; diveWell?: boolean; reckless?: boolean; rude?: boolean } | null) => (bot = o ? new Autoplay(day.game, { lineup: day.lineup, ...o }) : null),
   /** A bot that only advises: tests turn its advice into real key presses. */
-  advisor: (o: { rides: number; diveWell?: boolean; reckless?: boolean }) => new Autoplay(day.game, o),
+  advisor: (o: { rides: number; diveWell?: boolean; reckless?: boolean; rude?: boolean }) => new Autoplay(day.game, { lineup: day.lineup, ...o }),
   /** Runs the whole game for `sec` seconds, drawing nothing until draw(). */
   run(sec: number, until?: (g: Game) => boolean) { for (let t = 0; t < sec; t += STEP) { step(); present(STEP); if (until?.(day.game)) return true; } return false; },
   /** Sea only, for wave shots with a free camera. */

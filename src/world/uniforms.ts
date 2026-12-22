@@ -1,6 +1,14 @@
-import { Color, Vector2, Vector3, type IUniform, type Texture } from 'three';
+import { Color, Matrix4, Vector2, Vector3, Vector4, type IUniform, type Texture } from 'three';
 import type { Palette } from '../view/palettes';
 import { makeNoise } from './noise';
+
+/** Water shaders use this to leave the player's deck dry. */
+export const DECK_GLSL = /* glsl */ `uniform mat4 uDry; uniform vec4 uDrySize; uniform float uDryOut[17];
+bool onDeck(vec3 w){ // inside the outline of the player's board, just above it
+  if(uDrySize.z<.5) return false; vec3 p=(uDry*vec4(w,1.)).xyz; float t=(p.z/uDrySize.y+1.)*8.; if(t<0.||t>15.999||p.y<-.05||p.y>uDrySize.w) return false;
+  int i=int(t); return abs(p.x)<mix(uDryOut[i],uDryOut[i+1],t-float(i))*uDrySize.x;
+}
+`;
 
 /** One set of uniform objects shared by every custom material, so changing the look updates everything at once. */
 export class SharedUniforms {
@@ -8,6 +16,7 @@ export class SharedUniforms {
   constructor() {
     const n = makeNoise();
     this.u = {
+      uDry: { value: new Matrix4() }, uDrySize: { value: new Vector4() }, uDryOut: { value: new Array(17).fill(0) },
       uTime: { value: 0 }, uRes: { value: new Vector2(1, 1) },
       uNoise: { value: n.noise as Texture }, uNormals: { value: n.normals as Texture }, uPuffs: { value: n.puffs as Texture },
       uSkyTop: { value: new Color() }, uSkyMid: { value: new Color() }, uSkyLow: { value: new Color() },
