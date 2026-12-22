@@ -1,0 +1,70 @@
+import { Color, Vector3 } from 'three';
+import type { Look } from '../game/session';
+
+/** One complete look. Colours are sRGB hex here and converted to linear by three. */
+export interface Palette {
+  skyTop: Color; skyMid: Color; skyLow: Color;
+  band: Color; bandWidth: number; // the thin bright line at the horizon
+  cloud: Color; cloudLit: Color;
+  stars: number;
+  sunDir: Vector3; sun: Color; sunSize: number; halo: Color; // moon at night
+  ambient: Color; // light in shadow
+  waterDeep: Color; waterMid: Color; waterShallow: Color;
+  glow: Color; // light through thin crests
+  foam: Color; foamShade: Color;
+  sandDry: Color; sandWet: Color; sparkle: number;
+  haze: Color; hazeDist: number;
+  bloom: number; exposure: number; saturation: number;
+  shadowTint: Color;
+}
+const c = (h: number, k = 1) => new Color(h).multiplyScalar(k);
+const dir = (azDeg: number, elDeg: number) => {
+  // Azimuth 0 = straight out to sea, positive = to the right when facing the sea.
+  const a = (azDeg * Math.PI) / 180, e = (elDeg * Math.PI) / 180;
+  return new Vector3(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e));
+};
+
+export const PALETTES: Record<Look, Palette> = {
+  night: {
+    skyTop: c(0x000058), skyMid: c(0x020a9c), skyLow: c(0x1048dc),
+    band: c(0xffb84e, 0.95), bandWidth: 0.0027,
+    cloud: c(0x1226b8), cloudLit: c(0x7f9bff),
+    stars: 1,
+    sunDir: dir(24, 17), sun: c(0xc6d4ff, 2.0), sunSize: 0.00016, halo: c(0x2f5cff, 0.42),
+    ambient: c(0x2a3cff, 0.75),
+    waterDeep: c(0x02034e), waterMid: c(0x0a1cc4), waterShallow: c(0x2450f0),
+    glow: c(0x3c9cff, 1.5),
+    foam: c(0xe4e9ff), foamShade: c(0x1c22b8),
+    sandDry: c(0x3b41d6), sandWet: c(0x0d1290), sparkle: 1,
+    haze: c(0x1238cc), hazeDist: 1900,
+    bloom: 0.55, exposure: 1.12, saturation: 1.12, shadowTint: c(0x10087a),
+  },
+  sunrise: {
+    skyTop: c(0x2a1a9a), skyMid: c(0xb04fd0), skyLow: c(0xff8f7a),
+    band: c(0xffe08a, 2.0), bandWidth: 0.012,
+    cloud: c(0x9a4fc4), cloudLit: c(0xffb38a),
+    stars: 0.35,
+    sunDir: dir(-20, 8), sun: c(0xffb070, 3.6), sunSize: 0.0018, halo: c(0xff7a5a, 0.9),
+    ambient: c(0x8a5cff, 0.8),
+    waterDeep: c(0x2a1490), waterMid: c(0x6a34cc), waterShallow: c(0xc86ad8),
+    glow: c(0xff8fa8, 1.25),
+    foam: c(0xffeae0), foamShade: c(0x9a5cd8),
+    sandDry: c(0xe08ab0), sandWet: c(0x6a2f98), sparkle: 0.8,
+    haze: c(0xf58a90), hazeDist: 1300,
+    bloom: 0.5, exposure: 1.0, saturation: 1.1, shadowTint: c(0x2a0a80),
+  },
+  day: {
+    skyTop: c(0x0538c8), skyMid: c(0x1c86f5), skyLow: c(0x8fe2ff),
+    band: c(0xffffff, 1.1), bandWidth: 0.012,
+    cloud: c(0x9fd4ff), cloudLit: c(0xffffff, 1.1),
+    stars: 0,
+    sunDir: dir(38, 40), sun: c(0xfff0cc, 3.3), sunSize: 0.0016, halo: c(0xbfe6ff, 0.5),
+    ambient: c(0x5aa8ff, 0.95),
+    waterDeep: c(0x0337a8), waterMid: c(0x0678d8), waterShallow: c(0x18d2e0),
+    glow: c(0x2af0dc, 1.2),
+    foam: c(0xffffff), foamShade: c(0x58a8f0),
+    sandDry: c(0xf5cf94), sandWet: c(0xa87a5c), sparkle: 0.6,
+    haze: c(0x86d4ff), hazeDist: 1900,
+    bloom: 0.35, exposure: 0.92, saturation: 1.12, shadowTint: c(0x0a2a90),
+  },
+};

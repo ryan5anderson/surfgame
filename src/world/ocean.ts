@@ -1,0 +1,309 @@
+import {
+  BufferAttribute, BufferGeometry, DataTexture, DoubleSide, FloatType, Group, HalfFloatType, InstancedBufferAttribute, InstancedBufferGeometry,
+  LinearFilter, Mesh, NearestFilter, RedFormat, RGBAFormat, ShaderMaterial, type IUniform, type WebGLRenderer,
+} from 'three';
+import { NX } from './bathymetry';
+import { COMMON_GLSL, GLINTS_GLSL } from './common.glsl';
+import { FoamMap, MAP, WAVE_TEX_GLSL } from './foammap';
+import { PROFILE_GLSL } from './profile.glsl';
+import type { SharedUniforms } from './uniforms';
+import { MAX_WAVES, type WaveField } from './waves';
+
+const VERT_COMMON = /* glsl */ `
+${COMMON_GLSL}
+${PROFILE_GLSL}
+${WAVE_TEX_GLSL}
+uniform float uSheet[${MAX_WAVES}];
+uniform float uHollow,uChopA;
+varying vec3 vW,vN; varying vec4 vWave; // vWave: H, st, b, height fraction
+varying vec3 vFace; // u (<0 behind crest), arc length down the face, sheet flag
+varying float vHole;
+float chopY(vec2 p){ // p=(x,s); mirrors WaveField.chop
+  float x=p.x,s=p.y,t=uTime;
+  return uChopA*(sin(x*.31+s*.52+t*1.7)+.7*sin(-x*.53+s*.41+t*2.1)+.5*sin(x*.9-s*.35+t*2.7))*smoothstep(0.,25.,s);
+}
+// How strongly a wave's strip claims a spot. Steep waves beat gentle swells, so strips never overlap.
+float stake(vec4 w,float s){float xi=w.x-s; return min(xi/(1.2*backW(w.y,w.z))+1.,1.-xi/frontLen(w.y,w.z))*(.1+w.z);}
+float seaY(vec2 p,int skip){
+  float y=chopY(p);
+  for(int k=0;k<${MAX_WAVES};k++){ if(k==skip) continue; vec4 w=waveSlice(p.x,k); if(w.y>.01) y+=plainY(w.x-p.y,w.y,w.z); }
+  return y;
+}
+`;
+
+const WATER_FRAG = /* glsl */ `
+${COMMON_GLSL}
+${GLINTS_GLSL}
+uniform sampler2D uFoam,uBed;
+uniform vec3 uDeep,uMid,uShallow,uGlow,uFoamCol,uFoamShade,uSandWet;
+uniform float uWind;
+varying vec3 vW,vN; varying vec4 vWave; varying vec3 vFace; varying float vHole;
+void main(){
+  #ifndef SHEET
+  if(vHole>.3) discard;
+  #else
+  if(vHole>.03) discard; // another wave's strip owns this patch
+  #endif
+  float x=vW.x,s=-vW.z;
+  vec3 toCam=cameraPosition-vW; float dist=length(toCam); vec3 V=toCam/dist;
+  vec3 N=normalize(vN); if(!gl_FrontFacing) N=-N;
+  bool under=cameraPosition.y<vW.y&&dot(V,N)<0.;
+  float H=vWave.x,st=vWave.y,b=vWave.z,hf=clamp(vWave.w,0.,1.);
+  float sheet=vFace.z, u=vFace.x;
+  float seam=1.-smoothstep(.72,.98,u); // the sheet hands over to the open ocean without a visible edge
+  float front=sheet*smoothstep(-.02,.03,u)*seam;
+
+  // Ripples: broad swirls plus fine texture, calmer far away to avoid shimmer.
+  float near1=1./(1.+dist*.0035), near2=1./(1.+dist*.03);
+  vec2 r0=texture2D(uNormals,vec2(x*.0085,s*.013)+vec2(.002,.006)*uTime).xy*2.-1.;
+  vec2 p=vec2(x,s);
+  vec2 r1=texture2D(uNormals,p*.031+vec2(.011,.016)*uTime).xy*2.-1.;
+  vec2 r2=texture2D(uNormals,p*.083+vec2(-.018,.021)*uTime).xy*2.-1.;
+  vec2 r3=texture2D(uNormals,p*.29+vec2(.03,-.04)*uTime).xy*2.-1.;
+  float rough=mix(1.15,.75,clamp(uWind*.5+.5,0.,1.));
+  vec2 rip=(r0*.34+r1*.46+r2*.30)*near1+r3*.20*near2;
+  // On the face the texture is pulled up into long glassy streaks.
+  vec2 fuv=vec2(x*.16,vFace.y*.030-uTime*.10);
+  vec2 fr=texture2D(uNormals,fuv).xy*2.-1.; float streak=texture2D(uNoise,vec2(x*.21,vFace.y*.022-uTime*.085)).r;
+  float faceK=front*smoothstep(.35,.9,st)*(1.-smoothstep(1.,1.3,b));
+  rip=mix(rip,vec2(fr.x*.30,fr.y*.06)+rip*.35,faceK*.85);
+  vec3 T=normalize(cross(N,vec3(0.,0.,1.))+vec3(1e-4,0.,0.)); if(T.x<0.) T=-T; vec3 B=normalize(cross(T,N)); if(B.z>0.) B=-B;
+  vec3 n=normalize(N+(T*rip.x+B*rip.y)*.42*rough);
+
+  float nv=max(dot(n,V),0.02);
+  float fres=.025+.975*pow(1.-nv,4.6); fres*=mix(.86,.5,faceK);
+  vec3 R=reflect(-V,n); R.y=abs(R.y)*.96+.02; R=normalize(R);
+  vec3 refl=skyBase(R);
+
+  // Body colour: shallow tint, darker troughs, light travelling through thin upper faces.
+  vec4 bed=texture2D(uBed,vec2((x+256.)/512.,(s+14.)/256.));
+  float depth=max(bed.r,0.)+vW.y;
+  float shal=exp(-max(depth,0.)*.55)*(1.-smoothstep(150.,240.,s));
+  float swirl=texture2D(uNoise,p*.011+r1*.02+uTime*.002).a*.6+texture2D(uNoise,p*.034+r2*.02).r*.4;
+  vec3 body=mix(uDeep,uMid,clamp(.06+.30*n.y*nv+rip.y*.5+smoothstep(.40,.68,swirl)*.42,0.,1.));
+  body=mix(body,uShallow,shal*.62);
+  body*=mix(1.,.62,bed.g*smoothstep(8.,30.,s)*(1.-smoothstep(120.,165.,s)));
+  float back=.45+.55*pow(max(dot(-V,normalize(vec3(uSunDir.x,.12,uSunDir.z))),0.),2.);
+  float swell=smoothstep(.15,.95,hf)*clamp(H*.55,0.,1.);
+  float thin=pow(smoothstep(.18,1.,hf),1.5)*smoothstep(.25,.95,st)*clamp(.25+H*.55,0.,1.);
+  float lipT=front*smoothstep(.12,.5,b)*(1.-smoothstep(.98,1.2,b))*(1.-smoothstep(.36,.62,u))*smoothstep(.0,.12,u);
+  body+=uMid*swell*.35;
+  body*=mix(1.,.50+.5*smoothstep(.05,.45,hf),faceK); // the foot of the face stays dark
+  float st2=smoothstep(.34,.66,streak);
+  vec3 glow=uGlow*(thin*(.16+.80*st2+.35*pow(hf,3.))*back*mix(.55,1.,front)+lipT*.75*back);
+  glow+=uSun*.10*thin*pow(hf,4.)*st2*back;
+  // Inside the tube: deep, with the opening's light catching the roof.
+  float cave=front*smoothstep(.3,.9,b)*(1.-smoothstep(1.,1.25,b))*smoothstep(.38,.5,u)*(1.-smoothstep(.72,.95,u));
+  body*=1.-.45*cave; glow+=uGlow*cave*.22*streak;
+  vec3 col=mix(body+glow,refl,fres);
+
+  // Moon or sun on the water.
+  float sp=max(dot(R,uSunDir),0.);
+  col+=uSun*(pow(sp,900.)*3.2+pow(sp,90.)*.22)*(1.-cave);
+  float track=pow(max(dot(normalize(R+vec3(0.,.0,0.)),uSunDir),0.),14.);
+  vec3 gl=glints(p,1.6,5.,V,.34)+glints(p+3.,.42,8.,V,.30);
+  col+=gl*uSparkle*(track*1.5+thin*.45+.025)*(1.-smoothstep(120.,420.,dist));
+
+  // Foam: thick where fresh, breaking up into lace as it ages.
+  vec2 fm=texture2D(uFoam,vec2((x+256.)/512.,(s+14.)/256.)).rg;
+  if(abs(x)>255.||s>241.) fm=vec2(0.);
+  float lace=texture2D(uNoise,p*.085+r1*.012).g*.6+texture2D(uNoise,p*.23+r2*.02).g*.4;
+  float grain=texture2D(uNoise,p*.37).b;
+  if(faceK>0.){ float l2=texture2D(uNoise,vec2(x*.13,vFace.y*.04-uTime*.11)).g; lace=mix(lace,l2,faceK*.8); }
+  float f=max(fm.r,0.);
+  float bore=sheet*smoothstep(.98,1.12,b)*smoothstep(-1.15,-.12,u)*(1.-smoothstep(.60,.70,u));
+  float tip=front*smoothstep(.10,.4,b)*(1.-smoothstep(1.,1.2,b))*(1.-smoothstep(.0,.12+.10*b,abs(u-.35)));
+  float feather=sheet*smoothstep(.86,1.,st)*(1.-smoothstep(1.,1.1,b))*(1.-smoothstep(.02,.13,abs(u-.03)))*.55;
+  float cover=max(max(f*1.05,bore*1.25),max(tip*1.1,feather));
+  float thick=smoothstep(.0,.42,cover*1.5-1.02+lace*.68+grain*.22);
+  float lt=1.02-fm.g*.70; float old=smoothstep(lt,lt+.26,lace)*(.25+.45*fm.g)*smoothstep(.02,.15,fm.g)*(.35+.65*smoothstep(.36,.6,texture2D(uNoise,p*.012+.4).r))*(1.-smoothstep(.8,1.,cover));
+  float edge=1.-smoothstep(.03,.34,depth); // shoreline lace
+  float shoreF=smoothstep(.92,1.25,lace+edge*.50+fm.g*.2)*edge;
+  float fa=clamp(max(max(thick,old),shoreF*.9),0.,1.);
+  // Whitewater is lit like piles of cotton: bright round tops, saturated blue creases.
+  vec2 pf=mix(p*.16,vec2(x*.16,(sheet>.5&&u>0.?vFace.y*.17-uTime*.20:s*.16)),bore);
+  vec3 pu1=texture2D(uPuffs,pf).xyz, pu2=texture2D(uPuffs,pf*2.7+.37).xyz;
+  vec2 bump=(pu1.xy*2.-1.)*1.0+(pu2.xy*2.-1.)*.7;
+  float ph=pu1.z*.62+pu2.z*.38; float big=texture2D(uPuffs,vec2(x*.043,pf.y*.33)).z;
+  vec3 fn=normalize(N+(T*bump.x+B*bump.y)*mix(.8,1.7,bore));
+  float fl=clamp(dot(fn,normalize(uSunDir+vec3(0.,.55,0.)))*.66+.20,0.,1.);
+  float ao=mix(.85,smoothstep(-.15,.80,hf),bore)*smoothstep(.12,.62,ph)*mix(1.,.45+.8*big,bore);
+  float lum=clamp(fl*.95+ph*.25,0.,1.)*ao;
+  vec3 fmid=uFoamShade*1.5+uFoamCol*.16;
+  vec3 foam=mix(uFoamShade*.5,fmid,smoothstep(.02,.34,lum)); foam=mix(foam,uFoamCol,smoothstep(.26,.74,lum));
+  foam*=.66+.14*dot(uSun,vec3(.333))*fl; foam=mix(foam,foam*(uAmbient*.5+.66),.35);
+  foam=mix(foam,uFoamShade*.55,cave*.6);
+  col=mix(col,foam,fa);
+
+  if(under){ // looking up at the surface from below
+    float win=smoothstep(.55,.85,abs(dot(V,N)));
+    col=mix(uMid*.55+uGlow*.12,skyBase(vec3(V.x*-.4,1.,V.z*-.4))*.7+uGlow*.5+uSun*.12,win)+foam*fa*.25;
+  }
+  col=applyHaze(col,vW);
+  float alpha=smoothstep(.0,.16,depth+fa*.05); alpha=max(alpha*mix(.72,1.,smoothstep(.1,1.1,depth)),fa*smoothstep(-.02,.04,depth));
+  if(alpha<.01) discard;
+  gl_FragColor=vec4(col,under?1.:alpha);
+}
+`;
+
+export class Ocean {
+  readonly group = new Group();
+  readonly foam: FoamMap;
+  private waveTex: DataTexture;
+  private bedTex: DataTexture;
+  readonly uniforms: Record<string, IUniform>;
+  private sheets: Mesh;
+
+  constructor(private shared: SharedUniforms, private field: WaveField, quality: 'high' | 'low' = 'high') {
+    this.waveTex = new DataTexture(field.tex, NX, MAX_WAVES, RGBAFormat, FloatType);
+    this.waveTex.minFilter = this.waveTex.magFilter = NearestFilter;
+    const waves = { value: this.waveTex };
+    this.foam = new FoamMap(waves, shared.u.uNoise);
+    this.bedTex = this.makeBed();
+    this.uniforms = {
+      ...shared.u, uWaves: waves, uFoam: this.foam.uniform, uBed: { value: this.bedTex },
+      uSheet: { value: new Array(MAX_WAVES).fill(0) }, uHollow: { value: field.session.hollow }, uWind: { value: field.session.wind },
+      uChopA: { value: 0.035 + 0.05 * Math.max(0, -field.session.wind) }, uFocusX: { value: 0 },
+    };
+    this.group.add(this.makeGrid(quality));
+    this.sheets = this.makeSheets(quality);
+    this.group.add(this.sheets);
+  }
+
+  private makeBed() {
+    const w = 256, h = 256, d = new Float32Array(w * h * 4);
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+      const x = MAP.x0 + ((i + 0.5) / w) * MAP.w, s = MAP.s0 + ((j + 0.5) / h) * MAP.h, o = (j * w + i) * 4;
+      d[o] = this.field.bed.depth(x, s);
+      d[o + 1] = this.field.session.rip ? Math.min(1, this.field.bed.ripCurrent(x, 60) / this.field.session.rip.speed) : 0;
+      d[o + 3] = 1;
+    }
+    const t = new DataTexture(d, w, h, RGBAFormat, FloatType);
+    t.minFilter = t.magFilter = LinearFilter; t.needsUpdate = true;
+    return t;
+  }
+
+  private makeGrid(q: 'high' | 'low') {
+    const k = q === 'high' ? 1 : 0.6;
+    const xs: number[] = [], ss: number[] = [];
+    const nx = Math.round(330 * k), ns = Math.round(300 * k);
+    for (let i = 0; i <= nx; i++) { const a = (i / nx) * 2 - 1; xs.push(a * 210 + Math.sign(a) * 5200 * Math.pow(Math.abs(a), 9)); }
+    for (let j = 0; j <= ns; j++) { const a = j / ns; ss.push(-13 + a * 255); }
+    for (let j = 1; j <= 90; j++) ss.push(242 + 6 * j + 5200 * Math.pow(j / 90, 4));
+    const pos = new Float32Array(xs.length * ss.length * 3), idx = new Uint32Array((xs.length - 1) * (ss.length - 1) * 6);
+    let o = 0;
+    for (const s of ss) for (const x of xs) { pos[o++] = x; pos[o++] = 0; pos[o++] = -s; }
+    o = 0;
+    for (let j = 0; j < ss.length - 1; j++) for (let i = 0; i < xs.length - 1; i++) {
+      const a = j * xs.length + i, b = a + 1, c = a + xs.length, d = c + 1;
+      idx[o++] = a; idx[o++] = b; idx[o++] = c; idx[o++] = b; idx[o++] = d; idx[o++] = c;
+    }
+    const g = new BufferGeometry();
+    g.setAttribute('position', new BufferAttribute(pos, 3)); g.setIndex(new BufferAttribute(idx, 1));
+    const mat = new ShaderMaterial({
+      uniforms: this.uniforms, side: DoubleSide, transparent: true,
+      vertexShader: /* glsl */ `
+        ${VERT_COMMON}
+        void main(){
+          vec2 p=vec2(position.x,-position.z);
+          float y=chopY(p),yx=chopY(p+vec2(.4,0.)),ys=chopY(p+vec2(0.,.4));
+          vHole=-1.; vec4 dom=vec4(0.,0.,0.,.4); float bestI=0.;
+          for(int k=0;k<${MAX_WAVES};k++){
+            vec4 w=waveSlice(p.x,k); if(w.y<.01) continue; vec4 w2=waveSlice(p.x+.4,k);
+            float xi=w.x-p.y; float h=plainY(xi,w.y,w.z);
+            y+=h; ys+=plainY(xi-.4,w.y,w.z); yx+=plainY(w2.x-p.y,w2.y,w2.z);
+            float bk=1.2*backW(w.y,w.z),L=frontLen(w.y,w.z);
+            if(uSheet[k]>.5) vHole=max(vHole,min(xi+bk,L-xi));
+            float infl=w.y*exp(-pow(xi/(xi>0.?L:bk),2.)); if(infl>bestI){bestI=infl;dom=vec4(w.y,w.z,w.w,clamp((h-troughY(w.y,w.z))/(crestY(w.y)-troughY(w.y,w.z)+.05),0.,1.));}
+          }
+          vW=vec3(p.x,y,-p.y); vN=normalize(vec3(-(yx-y)/.4,1.,(ys-y)/.4)); vWave=dom; vFace=vec3(-1.,0.,0.);
+          gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.);
+        }`,
+      fragmentShader: WATER_FRAG,
+    });
+    const m = new Mesh(g, mat); m.frustumCulled = false; m.renderOrder = 10;
+    return m;
+  }
+
+  /** One fine strip per wave, draped over the crest. This is what lets the lip hang over. */
+  private makeSheets(q: 'high' | 'low') {
+    const nc = q === 'high' ? 560 : 300, back = q === 'high' ? 22 : 14, front = q === 'high' ? 78 : 48;
+    const rows = back + front + 1, cols = nc + 1;
+    const pos = new Float32Array(rows * cols * 3), idx = new Uint32Array((rows - 1) * nc * 6);
+    let o = 0;
+    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+      pos[o++] = (i / nc) * 2 - 1;
+      pos[o++] = j < back ? -Math.pow(1 - j / back, 1.4) : (j - back) / front;
+      pos[o++] = 0;
+    }
+    o = 0;
+    for (let j = 0; j < rows - 1; j++) for (let i = 0; i < nc; i++) {
+      const a = j * cols + i, b = a + 1, c = a + cols, d = c + 1;
+      idx[o++] = a; idx[o++] = c; idx[o++] = b; idx[o++] = b; idx[o++] = c; idx[o++] = d;
+    }
+    const g = new InstancedBufferGeometry();
+    g.setAttribute('position', new BufferAttribute(pos, 3)); g.setIndex(new BufferAttribute(idx, 1));
+    g.setAttribute('slot', new InstancedBufferAttribute(new Float32Array(MAX_WAVES).map((_, i) => i), 1));
+    g.instanceCount = MAX_WAVES;
+    const mat = new ShaderMaterial({
+      uniforms: this.uniforms, side: DoubleSide, transparent: true, defines: { SHEET: 1 },
+      vertexShader: /* glsl */ `
+        attribute float slot; uniform float uFocusX;
+        ${VERT_COMMON}
+        float n3(vec2 p){return texture2D(uNoise,p).r*2.-1.;}
+        vec3 sheetPt(float u,float x,int k,out vec4 w){
+          w=waveSlice(x,k);
+          float rag=(n3(vec2(x*.045,uTime*.02+float(k)*.37))*.55+n3(vec2(x*.17,uTime*.03))*.3);
+          float b=w.w>.02&&w.w<1.?clamp(w.w+rag*.22*smoothstep(0.,.3,w.w),0.02,1.):w.w; w.w=b;
+          vec2 q;
+          if(u<0.){ float bk=1.2*backW(w.y,w.z); q=vec2(u*bk,plainY(u*bk,w.y,w.z)); }
+          else q=frontPt(u,w.y,w.z,b,uHollow);
+          // Whitewater boils: lumps roll down the front.
+          float bo=smoothstep(1.,1.3,b);
+          q.y*=mix(1.,.62+.75*texture2D(uNoise,vec2(x*.0075+float(k)*.23,uTime*.012)).r+.16*n3(vec2(x*.03,uTime*.05+float(k))),bo);
+          if(bo>0.){
+            float env=u<0.?smoothstep(-.55,0.,u)*.55:(1.-smoothstep(.5,.66,u));
+            float a=texture2D(uPuffs,vec2(x*.050,u*.30-uTime*.13)).b*1.0+texture2D(uPuffs,vec2(x*.13+.3,u*.62-uTime*.24)).b*.55-.72;
+            float am=w.y*.62*a*env*bo; q+=vec2(.95*max(u,0.)+.10,.9)*am;
+          }
+          float s=w.x-q.x;
+          return vec3(x,q.y+seaY(vec2(x,s),k),-s);
+        }
+        void main(){
+          int k=int(slot+.5);
+          float a=position.x; float x=uFocusX+66.*a+200.*a*a*a; float u=position.y;
+          vec4 w,t1,t2;
+          if(uSheet[k]<.5||abs(x)>255.){gl_Position=vec4(2.,2.,2.,1.);return;}
+          vec3 P=sheetPt(u,x,k,w);
+          float eu=u>.97?-.012:.012;
+          vec3 Pu=sheetPt(u+eu,x,k,t1),Px=sheetPt(u,x+.25,k,t2);
+          vec3 du=(Pu-P)*sign(eu),dx=Px-P;
+          vec3 nn=cross(du,dx); vN=length(nn)>1e-7?normalize(nn):vec3(0.,1.,0.);
+          vW=P; float yt=troughY(w.y,w.z),yc=crestY(w.y);
+          vWave=vec4(w.y,w.z,w.w,(P.y-yt)/(yc-yt+.05));
+          vFace=vec3(u,u<0.?u*backW(w.y,w.z)*1.2:u*frontLen(w.y,w.z),1.);
+          float s=-P.z,mine=stake(w,s),other=-9.;
+          for(int j=0;j<${MAX_WAVES};j++){ if(j==k||uSheet[j]<.5) continue; vec4 o=waveSlice(x,j); if(o.y>.01) other=max(other,stake(o,s)); }
+          vHole=(w.w>0.&&u>0.&&u<.9)?-1.:other-mine;
+          gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
+        }`,
+      fragmentShader: WATER_FRAG,
+    });
+    const m = new Mesh(g, mat); m.frustumCulled = false; m.renderOrder = 11;
+    return m;
+  }
+
+  update(renderer: WebGLRenderer, dt: number, focusX: number) {
+    this.field.upload();
+    this.waveTex.needsUpdate = true;
+    const sheet = this.uniforms.uSheet.value as number[];
+    sheet.fill(0);
+    for (const w of this.field.waves) {
+      let m = 0;
+      for (let i = 0; i < NX; i += 4) m = Math.max(m, w.st[i] * Math.min(1, w.H[i] * 5));
+      sheet[w.slot] = m > 0.1 ? 1 : 0;
+    }
+    this.uniforms.uFocusX.value = Math.max(-150, Math.min(150, focusX));
+    if (dt > 0) this.foam.update(renderer, dt, this.shared.u.uTime.value);
+  }
+}

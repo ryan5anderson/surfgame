@@ -1,0 +1,5 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8" /><link rel="icon" href="data:," /><title>Lab</title>
+<style>html,body{margin:0;height:100%;background:#02063a;overflow:hidden}canvas{display:block}#app{position:fixed;inset:0}</style></head>
+<body><div id="app"></div><script type="module">
+const what=new URLSearchParams(location.search).get('what'); await import(`/src/lab/${what}.ts`);
+</script></body></html>
