@@ -93,7 +93,7 @@ export function makeBoard(shared: SharedUniforms, id: BoardId): Group {
   }
   for (let i = 0; i < NL; i++) for (let j = 0; j < NA; j++) {
     const a = i * (NA + 1) + j, b = a + 1, c = a + NA + 1, d = c + 1;
-    idx.push(a, c, b, b, c, d);
+    idx.push(a, b, c, b, d, c);
   }
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3)); g.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2));
@@ -105,7 +105,7 @@ export function makeBoard(shared: SharedUniforms, id: BoardId): Group {
     fun: `base=mix(base,uA,smoothstep(-.02,.02,(t-.30)+vUv2.x*.10)*smoothstep(.02,-.02,(t-.47)+vUv2.x*.10)); base=mix(base,uB,smoothstep(.01,.0,abs((t-.50)+vUv2.x*.10)-.012));`,
     long: `base=mix(base,uA,smoothstep(.03,.0,abs(abs(vUv2.x)-.46)-.07)); base=mix(base,uB,smoothstep(.03,.0,abs(abs(vUv2.x)-.24)-.03)); base=mix(base,uA,smoothstep(.02,.0,abs(vUv2.x)-.02)); base=mix(base,uA,smoothstep(.86,.862,t));`,
   };
-  const grip = id === 'short' || id === 'fish' ? `if(vL.y>-.03&&t<.24&&t>.035&&abs(vUv2.x)<.62){ base=vec3(.03,.035,.12)*(.8+.5*step(.5,fract(t*70.))); gloss=.05; }` : '';
+  const grip = id === 'short' || id === 'fish' ? `vec3 ln=cross(dFdx(vL),dFdy(vL)); if(ln.y>0.&&t<.24&&t>.035&&abs(vUv2.x)<.62){ base=vec3(.03,.035,.12)*(.8+.5*step(.5,fract(t*70.))); gloss=.05; }` : '';
   const mat = litMaterial(shared, { color: st.base, gloss: 0.7, rim: 0.7, surface: `float t=vUv2.y; ${art[id]} ${grip}`, uniforms: { uA: col(st.a), uB: col(st.b) } });
   const root = new Group(); root.name = 'board';
   root.add(new Mesh(g, mat));

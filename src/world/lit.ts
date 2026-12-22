@@ -1,4 +1,4 @@
-import { Color, DoubleSide, FrontSide, ShaderMaterial, type IUniform } from 'three';
+import { Color, DoubleSide, FrontSide, ShaderMaterial, Texture, Vector2, Vector3, type IUniform } from 'three';
 import { COMMON_GLSL } from './common.glsl';
 import type { SharedUniforms } from './uniforms';
 
@@ -18,8 +18,12 @@ export interface LitOptions {
   uniforms?: Record<string, IUniform>;
 }
 
+const glslType = (v: unknown) => (typeof v === 'number' ? 'float' : v instanceof Color || v instanceof Vector3 ? 'vec3' : v instanceof Vector2 ? 'vec2' : v instanceof Texture ? 'sampler2D' : 'vec4');
+
 /** The one material for solid things (people, boards, trees, rocks): soft wrapped light, saturated shadow, bright rim. Supports skinning, instancing and vertex colours. */
 export function litMaterial(shared: SharedUniforms, o: LitOptions = {}): ShaderMaterial {
+  // Extra uniforms are declared for you in both shaders.
+  const decl = Object.entries(o.uniforms ?? {}).map(([k, u]) => `uniform ${glslType(u.value)} ${k};`).join(' ');
   return new ShaderMaterial({
     side: o.doubleSide ? DoubleSide : FrontSide,
     vertexColors: !!o.vertexColors,
@@ -31,7 +35,7 @@ export function litMaterial(shared: SharedUniforms, o: LitOptions = {}): ShaderM
       #include <common>
       #include <color_pars_vertex>
       #include <skinning_pars_vertex>
-      varying vec3 vW,vN,vL; varying vec2 vUv2; uniform float uTime;
+      varying vec3 vW,vN,vL; varying vec2 vUv2; uniform float uTime; ${decl}
       void main(){
         vUv2=uv; vL=position;
         #include <color_vertex>
@@ -53,7 +57,7 @@ export function litMaterial(shared: SharedUniforms, o: LitOptions = {}): ShaderM
       #include <color_pars_fragment>
       varying vec3 vW,vN,vL; varying vec2 vUv2;
       ${COMMON_GLSL}
-      uniform vec3 uBase; uniform float uGloss,uRim,uWrap,uWet;
+      uniform vec3 uBase; uniform float uGloss,uRim,uWrap,uWet; ${decl}
       void main(){
         vec3 base=uBase;
         #if defined(USE_COLOR)||defined(USE_COLOR_ALPHA)||defined(USE_INSTANCING_COLOR)
@@ -67,7 +71,7 @@ export function litMaterial(shared: SharedUniforms, o: LitOptions = {}): ShaderM
         vec3 sky=mix(uAmbient*.42+uShadow*.5,uAmbient*.85+uSkyLow*.22,N.y*.5+.5);
         // Key light from behind the camera's shoulder keeps the back view readable at night.
         float fill=clamp(dot(N,normalize(V+vec3(.25,.9,0.)))*.6+.4,0.,1.);
-        vec3 col=base*(sky*.62+uSun*dif*.34+fill*fill*.40);
+        vec3 col=base*(sky*.62+uSun*dif*.36+fill*fill*.62);
         float fr=pow(1.-max(dot(N,V),0.),3.);
         col+=(uSkyLow*.8+uSun*.35)*fr*uRim*(.35+.65*smoothstep(-.3,.6,nl+N.y*.5));
         vec3 R=reflect(-V,N);

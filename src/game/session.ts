@@ -57,7 +57,7 @@ export function makeSession(seed: number, opts: Partial<Pick<Session, 'look' | '
 
 function makeBars(r: Rng, kind: DayKind): Pick<Session, 'peaks' | 'floor' | 'rip'> {
   // Three bars along half a kilometre of beach. The middle one is the main peak.
-  const gap = kind === 'lull' || kind === 'heavy' ? range(r, 135, 160) : range(r, 160, 190);
+  const gap = kind === 'lull' || kind === 'heavy' ? range(r, 135, 160) : kind === 'shoulder' ? range(r, 178, 200) : range(r, 160, 190);
   const mid = range(r, -18, 18);
   const xs = [mid - gap, mid, mid + gap];
   const good = () => range(r, 0.9, 1.2);
@@ -81,8 +81,9 @@ function makeBars(r: Rng, kind: DayKind): Pick<Session, 'peaks' | 'floor' | 'rip
     peaks[side + 1].kNeg = Math.max(peaks[side + 1].kNeg, 0.95);
   } else if (kind === 'shoulder') {
     const side = r() < 0.5 ? 0 : 1;
-    peaks[side].kPos = good();
-    peaks[side + 1].kNeg = good();
+    // Both bars fall away steeply into the gap, so it stays open even as whitewater creeps in.
+    peaks[side].kPos = range(r, 1.05, 1.25);
+    peaks[side + 1].kNeg = range(r, 1.05, 1.25);
   }
   const floor = kind === 'rip' || kind === 'shoulder' ? range(r, 74, 88) : range(r, 44, 54);
   return { peaks, floor, rip };
