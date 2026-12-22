@@ -25,7 +25,7 @@ export class Spray {
           float t=info.z/max(info.w,.01); vA=info.y*smoothstep(0.,.10,t)*(1.-t)*(1.-t*.3); vBig=smoothstep(.12,.3,info.x);
           float px=info.x*(1.+t*mix(.4,2.2,vBig))*projectionMatrix[1][1]*uRes.y*.5/max(-mv.z,.3);
           vA*=min(1.,px/1.6); gl_PointSize=clamp(px,1.6,uRes.y*.4); // tiny drops fade rather than flicker
-          vA*=mix(1.,smoothstep(.4,2.5,-mv.z),vBig);
+          vA*=mix(1.,smoothstep(1.5,9.,-mv.z)*.8,vBig); // mist close to the lens would only grey the picture
           if(info.z>=info.w||-mv.z<.3) gl_Position=vec4(2.,2.,2.,1.); }`,
       fragmentShader: /* glsl */ `
         varying float vA,vS,vBig; varying vec3 vW; ${COMMON_GLSL}
@@ -44,6 +44,7 @@ export class Spray {
     }));
     this.points.frustumCulled = false; this.points.renderOrder = 20;
   }
+  dispose() { this.points.geometry.dispose(); (this.points.material as ShaderMaterial).dispose(); this.points.removeFromParent(); }
   emit(x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, alpha: number, life: number) {
     const i = this.head; this.head = (this.head + 1) % N;
     this.p[i * 3] = x; this.p[i * 3 + 1] = y; this.p[i * 3 + 2] = z;
@@ -55,16 +56,16 @@ export class Spray {
     const R = Math.random;
     for (let i = 0; i < count; i++) {
       const a = R() * 6.283, k = R() * power;
-      this.emit(x + Math.cos(a) * 0.25, y, z + Math.sin(a) * 0.25, vx + Math.cos(a) * k, (0.5 + R()) * power * 1.3, vz + Math.sin(a) * k, 0.02 + R() * 0.06, 0.85, 0.4 + R() * 0.5);
+      this.emit(x + Math.cos(a) * 0.25, y, z + Math.sin(a) * 0.25, vx + Math.cos(a) * k, (0.5 + R()) * power * 1.3, vz + Math.sin(a) * k, 0.010 + R() * R() * 0.038, 0.85, 0.4 + R() * 0.5);
       if (R() < 0.12) this.emit(x, y, z, vx * 0.6, power * 0.5, vz * 0.6, 0.3 + R() * 0.3 * power, 0.18, 0.5 + R() * 0.5);
     }
   }
   /** Rooster tail off a turning board. (dx,dz) points where the water is thrown. */
   fan(x: number, y: number, z: number, dx: number, dz: number, vx: number, vz: number, power: number, dt: number) {
-    const R = Math.random, n = Math.min(60, power * 420 * dt + R());
+    const R = Math.random, n = Math.min(90, power * 900 * dt + R());
     for (let i = 0; i < n; i++) {
       const k = 0.4 + R() * 0.9;
-      this.emit(x + (R() - 0.5) * 0.4, y + 0.02, z + (R() - 0.5) * 0.4, vx * 0.45 + dx * power * k * 3.2 + (R() - 0.5), power * k * (2.2 + R() * 1.6), vz * 0.45 + dz * power * k * 3.2 + (R() - 0.5), 0.02 + R() * 0.06, 0.9, 0.45 + R() * 0.55);
+      this.emit(x + (R() - 0.5) * 0.4, y + 0.02, z + (R() - 0.5) * 0.4, vx * 0.45 + dx * power * k * 3.2 + (R() - 0.5), power * k * (2.2 + R() * 1.6), vz * 0.45 + dz * power * k * 3.2 + (R() - 0.5), 0.010 + R() * R() * 0.034, 0.85, 0.45 + R() * 0.55);
       if (R() < 0.12) this.emit(x, y + 0.1, z, vx * 0.4 + dx * power * 1.5, power * 1.6, vz * 0.4 + dz * power * 1.5, 0.3 + R() * 0.4, 0.2 * Math.min(1, power), 0.5 + R() * 0.4);
     }
   }

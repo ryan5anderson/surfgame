@@ -34,6 +34,7 @@ export interface PoseInput {
   weight: number; // -1 back foot .. 1 front foot
   look: number; // head yaw in radians, + = to the figure's left (+X)
   effort: number; // 0 calm .. 1 straining or exhausted
+  depth?: number; // wade only: metres from the board's deck down to the sand
 }
 
 export interface FigureStyle {

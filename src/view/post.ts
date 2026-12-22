@@ -46,7 +46,7 @@ export class Post {
     const s = r.getDrawingBufferSize(new Vector2());
     this.composer = new EffectComposer(r, new WebGLRenderTarget(s.x, s.y, { type: HalfFloatType, samples, stencilBuffer: true }));
     this.render = new RenderPass(scene, cam);
-    this.bloom = new UnrealBloomPass(new Vector2(s.x / 2, s.y / 2), 0.5, 0.75, 0.62);
+    this.bloom = new UnrealBloomPass(new Vector2(s.x / 2, s.y / 2), 0.5, 0.62, 0.78);
     this.grade = new ShaderPass(GRADE);
     this.composer.addPass(this.render); this.composer.addPass(this.bloom); this.composer.addPass(this.grade);
   }

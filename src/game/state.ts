@@ -45,7 +45,7 @@ export function judgeDive(spec: BoardSpec, t: number, H: number, stamina: number
 
 export class Game {
   readonly field: WaveField;
-  readonly spec: BoardSpec;
+  spec: BoardSpec;
   mode: Mode = 'beach';
   x = 0; s = -14; y = 0; // s = metres offshore; negative = on the sand
   heading = 0; v = 0;
@@ -68,7 +68,7 @@ export class Game {
   private r: Rng;
   tilt = 0; pitch = 0; // board attitude on the water, for drawing
 
-  constructor(readonly session: Session, readonly board: BoardId, private ground: Ground = { heightAt: (_x, z) => 0.055 * z }) {
+  constructor(readonly session: Session, public board: BoardId, private ground: Ground = { heightAt: (_x, z) => 0.055 * z }) {
     this.field = new WaveField(session);
     this.spec = BOARDS[board];
     this.r = rng(session.seed + 99);
@@ -76,6 +76,9 @@ export class Game {
     for (let i = 0; i < 60 * 45; i++) this.field.step(1 / 60); // the sea is already moving when you arrive
   }
 
+  /** Only before paddling out. */
+  setBoard(id: BoardId) { this.board = id; this.spec = BOARDS[id]; }
+  setGround(gr: Ground) { this.ground = gr; this.y = gr.heightAt(this.x, this.z); }
   get z() { return -this.s; }
   get inWater() { return !['beach', 'rest', 'done'].includes(this.mode); }
   get canFinish() { return this.mode === 'beach' && this.enteredWater && this.s < -3 && this.condition !== 'dazed' && this.condition !== 'lungs'; }

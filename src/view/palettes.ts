@@ -37,7 +37,7 @@ export const PALETTES: Record<Look, Palette> = {
     foam: c(0xe8ecff), foamShade: c(0x2e38d8),
     sandDry: c(0x3b41d6), sandWet: c(0x0d1290), sparkle: 1,
     haze: c(0x1238cc), hazeDist: 1900,
-    bloom: 0.55, exposure: 1.12, saturation: 1.12, shadowTint: c(0x10087a),
+    bloom: 0.46, exposure: 1.12, saturation: 1.12, shadowTint: c(0x10087a),
   },
   sunrise: {
     skyTop: c(0x2a1a9a), skyMid: c(0xb04fd0), skyLow: c(0xff8f7a),
@@ -51,7 +51,7 @@ export const PALETTES: Record<Look, Palette> = {
     foam: c(0xffe6de), foamShade: c(0x7a3ccc),
     sandDry: c(0xe08ab0), sandWet: c(0x6a2f98), sparkle: 0.8,
     haze: c(0xf58a90), hazeDist: 1300,
-    bloom: 0.5, exposure: 1.0, saturation: 1.1, shadowTint: c(0x2a0a80),
+    bloom: 0.42, exposure: 1.0, saturation: 1.1, shadowTint: c(0x2a0a80),
   },
   day: {
     skyTop: c(0x0538c8), skyMid: c(0x1c86f5), skyLow: c(0x8fe2ff),
@@ -65,6 +65,6 @@ export const PALETTES: Record<Look, Palette> = {
     foam: c(0xffffff), foamShade: c(0x58a8f0),
     sandDry: c(0xf5cf94), sandWet: c(0xa87a5c), sparkle: 0.6,
     haze: c(0x86d4ff), hazeDist: 1900,
-    bloom: 0.35, exposure: 0.92, saturation: 1.12, shadowTint: c(0x0a2a90),
+    bloom: 0.28, exposure: 0.9, saturation: 1.12, shadowTint: c(0x0a2a90),
   },
 };

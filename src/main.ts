@@ -1,51 +1,169 @@
 import { PerspectiveCamera, Scene, Vector2, WebGLRenderer } from 'three';
-import { makeSession, type DayKind, type Look } from './game/session';
+import { Autoplay } from './game/autoplay';
+import { Controls, idleInput, type Input } from './game/input';
+import { clamp, damp } from './game/rng';
+import { makeSession, type DayKind, type Look, type Session } from './game/session';
+import { Game } from './game/state';
+import { PLAYER_STYLE } from './surfer/body';
+import { BOARD_IDS, type BoardId } from './surfer/boards';
+import { wrap } from './surfer/ride';
+import { Hud, type Settings } from './ui/hud';
+import { PlayerActor } from './view/actor';
+import { CameraRig } from './view/camera';
+import { Effects } from './view/effects';
+import { Focus } from './view/focus';
 import { PALETTES } from './view/palettes';
 import { Post } from './view/post';
+import { Underwater } from './view/underwater';
+import { Beach, SOLIDS } from './world/beach';
+import { makeWaterline } from './world/beach-waterline';
 import { Ocean } from './world/ocean';
 import { makeSky } from './world/sky';
 import { Spray } from './world/spray';
 import { SharedUniforms } from './world/uniforms';
-import { WaveField } from './world/waves';
 
-const q = new URLSearchParams(location.search);
-const renderer = new WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+const query = new URLSearchParams(location.search), manual = query.has('manual'), STEP = 1 / 60;
+const settings: Settings = { quality: 'high', volume: 0.8, music: 0.6, sense: 1, ...read('surf.settings') };
+function read(k: string) { try { return JSON.parse(localStorage.getItem(k) ?? '{}'); } catch { return {}; } }
+function save(k: string, v: unknown) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private window */ } }
+
+const renderer = new WebGLRenderer({ antialias: false, powerPreference: 'high-performance', stencil: true });
 document.getElementById('app')!.appendChild(renderer.domElement);
-const scene = new Scene(), camera = new PerspectiveCamera(55, 1, 0.1, 9000);
-const shared = new SharedUniforms();
-const session = makeSession(+(q.get('seed') ?? 3), {
-  look: (q.get('look') as Look) ?? 'night', kind: (q.get('kind') as DayKind) ?? 'shoulder', faceFt: q.has('ft') ? +q.get('ft')! : 6,
-});
-const field = new WaveField(session), ocean = new Ocean(shared, field), spray = new Spray(shared, field);
-scene.add(makeSky(shared), ocean.group, spray.points);
-const post = new Post(renderer, scene, camera);
-shared.setPalette(PALETTES[session.look]); post.setPalette(PALETTES[session.look]);
+const scene = new Scene(), camera = new PerspectiveCamera(52, 1, 0.08, 9000), shared = new SharedUniforms();
+const sky = makeSky(shared); scene.add(sky);
+const post = new Post(renderer, scene, camera), grade = post.grade.uniforms;
+const under = new Underwater(shared, scene), controls = new Controls(renderer.domElement), hud = new Hud(document.getElementById('hud')!, settings);
 
-function resize() {
-  const dpr = Math.min(devicePixelRatio, 2);
-  renderer.setPixelRatio(dpr); renderer.setSize(innerWidth, innerHeight);
-  post.setSize(innerWidth, innerHeight, dpr);
-  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
-  (shared.u.uRes.value as Vector2).set(innerWidth * dpr, innerHeight * dpr);
+/** Everything that belongs to one day at the beach. */
+class Day {
+  readonly game: Game; readonly ocean: Ocean; readonly spray: Spray; readonly beach: Beach; readonly focus: Focus; readonly fx: Effects; readonly rig: CameraRig; readonly line: (x: number) => number;
+  actor!: PlayerActor; frozen = false;
+  constructor(readonly session: Session, board: BoardId) {
+    this.game = new Game(session, board); const field = this.game.field;
+    this.beach = new Beach(shared, field.bed); this.game.setGround({ heightAt: (x, z) => this.beach.heightAt(x, z), solids: SOLIDS });
+    this.ocean = new Ocean(shared, field, settings.quality); this.spray = new Spray(shared, field); this.focus = new Focus(shared, scene, this.game); this.fx = new Effects(this.spray);
+    this.rig = new CameraRig(camera, (x, z) => this.beach.heightAt(x, z)); this.line = makeWaterline(field);
+    scene.add(this.beach.group, this.ocean.group, this.spray.points);
+    shared.setPalette(PALETTES[session.look]); post.setPalette(PALETTES[session.look]);
+    this.setBoard(board);
+  }
+  setBoard(id: BoardId) { this.game.setBoard(id); this.actor?.dispose(); this.actor = new PlayerActor(shared, scene, PLAYER_STYLE, id); }
+  dispose() { this.actor.dispose(); this.ocean.dispose(); this.spray.dispose(); this.focus.dispose(); this.beach.group.removeFromParent(); this.beach.dispose(); }
 }
-addEventListener('resize', resize); resize();
-camera.position.set(0, 3, 6); camera.lookAt(0, 1, -80);
 
-const STEP = 1 / 60;
-function tick(dt: number, fx: number) {
-  field.step(dt); shared.u.uTime.value = field.time; ocean.update(renderer, dt, fx); spray.update(dt, fx);
+type Screen = 'menu' | 'play' | 'pause' | 'end';
+let screen: Screen = 'menu', board: BoardId = (query.get('board') as BoardId) ?? read('surf.last').board ?? 'fish', day!: Day, bot: Autoplay | null = null, inp: Input = idleInput(), menuT = 0, endT = 0;
+if (!BOARD_IDS.includes(board)) board = 'fish';
+
+function nextSession(): Session {
+  const done = read('surf.last').days ?? 0, seed = query.has('seed') ? +query.get('seed')! : 1 + Math.floor(Math.random() * 1e6);
+  // The first days are small and have an easy way out, so there is room to learn.
+  const gentle = !query.has('seed') && done < 2;
+  return makeSession(seed, { look: (query.get('look') as Look) ?? (done === 0 && gentle ? 'night' : undefined), kind: (query.get('kind') as DayKind) ?? (gentle ? (done === 0 ? 'rip' : 'shoulder') : undefined), faceFt: query.has('ft') ? +query.get('ft')! : gentle ? 2.6 + done * 0.6 : undefined });
 }
-const dbg = {
-  field, session, camera, spray, post, ocean, manual: q.has('manual'),
-  advance(sec: number, fx = 0, fine = 12) { for (let t = 0; t < sec - fine; t += STEP) field.step(STEP); for (let t = 0; t < Math.min(sec, fine); t += STEP) tick(STEP, fx); },
-  look(p: number[], t: number[], fov = 55) { camera.position.set(p[0], p[1], p[2]); camera.fov = fov; camera.updateProjectionMatrix(); camera.lookAt(t[0], t[1], t[2]); },
-  draw() { post.draw(field.time); },
+function newDay(s = nextSession()) { day?.dispose(); day = new Day(s, board); bot = null; hud.reset(); placeForMenu(); warm(); }
+function placeForMenu() { const g = day.game; g.x = 2; g.s = -30; g.heading = 0; g.y = day.beach.heightAt(g.x, g.z); day.rig.reset(0); hud.menu(day.session, board); }
+/** Lets foam and spray build up so the sea never starts empty. */
+function warm() { for (let i = 0; i < 90; i++) { day.game.field.step(1 / 20); shared.u.uTime.value = day.game.field.time; day.ocean.update(renderer, 1 / 20, day.game.x); } }
+
+function go(s: Screen) {
+  screen = s; hud.panel(s === 'play' ? null : s);
+  if (s === 'play') { controls.clearHits(); if (!manual) controls.lock(); } else controls.unlock();
+}
+hud.onBoard = (b) => { board = b; day.setBoard(b); save('surf.last', { ...read('surf.last'), board }); hud.menu(day.session, b); };
+hud.onNewDay = () => curtain(() => newDay());
+hud.onStart = () => { go('play'); };
+hud.onResume = () => go('play');
+hud.onQuit = () => curtain(() => { newDay(); go('menu'); });
+hud.onAgain = () => curtain(() => { newDay(); go('menu'); });
+hud.onSettings = (s) => { save('surf.settings', s); applyQuality(); };
+function curtain(f: () => void) { hud.veil(1); setTimeout(() => { f(); hud.veil(0); }, manual ? 0 : 900); }
+document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && screen === 'play' && !manual && !bot) go('pause'); });
+renderer.domElement.addEventListener('click', () => { if (screen === 'play') controls.lock(); });
+controls.onKey = (k) => {
+  if (k === 'KeyV' && screen === 'play') day.rig.first = !day.rig.first;
+  if (k === 'Escape' && screen === 'play' && !document.pointerLockElement) go('pause');
+  if (screen === 'menu' && (k === 'ArrowDown' || k === 'ArrowUp')) hud.onBoard(BOARD_IDS[(BOARD_IDS.indexOf(board) + (k === 'ArrowDown' ? 1 : 3)) % 4]);
 };
-(window as any).__g = dbg;
+
+let quality = '';
+function applyQuality() { if (quality === settings.quality) return; const first = !quality; quality = settings.quality; resize(); if (!first && day) { day.ocean.dispose(); (day as { ocean: Ocean }).ocean = new Ocean(shared, day.game.field, settings.quality); scene.add(day.ocean.group); } }
+function resize() {
+  const dpr = Math.min(devicePixelRatio, settings.quality === 'high' ? 2 : 1) * (settings.quality === 'high' ? 1 : 0.75);
+  renderer.setPixelRatio(dpr); renderer.setSize(innerWidth, innerHeight); post.setSize(innerWidth, innerHeight, dpr);
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); (shared.u.uRes.value as Vector2).set(innerWidth * dpr, innerHeight * dpr);
+}
+addEventListener('resize', resize); applyQuality();
+
+/** One fixed step of the world. */
+function step() {
+  const g = day.game;
+  if (screen === 'menu' || screen === 'end') { g.field.step(STEP); if (screen === 'end' && g.mode === 'dead') endT += STEP; }
+  else {
+    inp = bot ? bot.step(STEP) : controls.read(day.rig.yaw, day.rig.lookY);
+    g.update(STEP, inp); bot?.after();
+    if (g.ride) day.fx.ride(g.ride, STEP);
+    for (const e of g.drain()) {
+      day.fx.event(e, g); hud.event(e, g);
+      if (e.t === 'step' && !e.wet) { const k = e.left ? 0.11 : -0.11; day.beach.footprint(e.x + Math.cos(e.yaw) * -k, e.z - Math.sin(e.yaw) * k, Math.PI - e.yaw, e.left); }
+      if (e.t === 'hit') day.rig.shake = Math.max(day.rig.shake, Math.min(1.4, e.H * 0.8)); if (e.t === 'wipe') day.rig.shake = 1.5;
+      if (e.t === 'done' || e.t === 'dead') endT = 0;
+    }
+    if (g.mode === 'done' || g.mode === 'dead') { endT += STEP; if (endT > (g.mode === 'dead' ? 6.5 : 1.6)) { const l = read('surf.last'); save('surf.last', { ...l, days: (l.days ?? 0) + 1 }); hud.end(g, g.mode === 'dead'); go('end'); } }
+  }
+  shared.u.uTime.value = g.field.time; day.spray.update(STEP, g.x);
+}
+
+/** Everything that follows the simulation once per drawn frame. */
+function present(dt: number) {
+  const g = day.game, rig = day.rig;
+  const posing = screen === 'menu' || (screen === 'end' && g.mode === 'done');
+  if (posing) {
+    if (screen === 'end') g.heading = damp(g.heading, 0, 2, dt);
+    menuT += dt; const a = 0.52 + 0.05 * Math.sin(menuT * 0.21), y = day.beach.heightAt(g.x, g.z);
+    day.actor.update(g, dt, -0.35 + 0.25 * Math.sin(menuT * 0.4), { mx: 0, my: 0 }, 0);
+    // The surfer stands to the right of the list, looking at the water.
+    camera.position.set(g.x + Math.sin(a) * -3.9 - 0.4, y + 1.35 + 0.05 * Math.sin(menuT * 0.33), g.z + Math.cos(a) * 3.9); camera.up.set(0, 1, 0); camera.lookAt(g.x - 1.25, y + 1.12, g.z - 1.2);
+    if (camera.fov !== 46) { camera.fov = 46; camera.updateProjectionMatrix(); }
+  } else {
+    controls.dx *= settings.sense; controls.dy *= settings.sense;
+    const look = -wrap(rig.yaw + (inp.lookRight ? 1.2 : 0) - (inp.lookLeft ? 1.2 : 0) - g.heading), focusing = inp.focus && screen === 'play';
+    day.actor.fig.setFirstPerson(rig.first && g.mode !== 'under' && g.mode !== 'dead');
+    day.actor.update(g, dt, g.mode === 'ride' ? look * 0.6 + g.ride!.turn * -0.5 : look, inp, Math.asin(clamp(rig.lookY, -1, 1)));
+    rig.update(dt, g, controls, { ...inp, focus: focusing }, day.actor.fig);
+    day.focus.update(dt, focusing && rig.focus > 0.05);
+    hud.update(dt, g, rig.focus, rig.focus > 0.05 ? day.focus.report() : null);
+  }
+  const h = g.hold, turmoil = g.mode === 'under' && h ? (h.phase === 'tumble' ? 1 - 0.35 * (h.time / h.tumbleFor) : 0.12) : 0, sub = posing ? 0 : rig.submerged;
+  under.update(dt, camera, sub, turmoil, g.mode === 'dead' ? 3 + endT * 1.2 : h?.depth ?? 0.6);
+  sky.visible = day.beach.group.visible = sub < 0.5; day.spray.points.visible = sub < 0.5;
+  const s = (k: string, v: number, r = 4) => { grade[k].value = damp(grade[k].value, v, r, dt); }, low = clamp((0.45 - g.breath) / 0.45);
+  const dazed = g.condition === 'dazed' ? 0.55 : g.condition === 'lungs' ? 0.32 : 0, beat = Math.pow(0.5 + 0.5 * Math.sin(menuBeat(dt, low)), 6);
+  s('uBlur', screen === 'menu' ? 0 : Math.max(dazed, sub > 0.5 ? 0.22 : 0, g.mode === 'under' && h?.phase === 'tumble' ? 0.5 : 0)); s('uWobble', dazed + (sub > 0.5 ? 0.35 : 0)); s('uFocus', screen === 'play' ? rig.focus : 0);
+  s('uTunnel', g.mode === 'dead' ? 1 : g.mode === 'under' ? low * (0.75 + 0.25 * beat) : g.condition === 'lungs' ? 0.22 + 0.12 * beat : 0, 5); grade.uFade.value = g.mode === 'dead' ? clamp((endT - 1.5) / 4.5) * 0.94 : damp(grade.uFade.value, 0, 3, dt);
+  day.beach.update(dt, day.line); day.ocean.update(renderer, dt, g.x);
+}
+let beatP = 0; const menuBeat = (dt: number, low: number) => (beatP += dt * (6 + 7 * low));
+
+newDay(); go('menu');
+if (query.has('play')) { go('play'); if (query.get('play') === 'bot') bot = new Autoplay(day.game, { rides: +(query.get('rides') ?? 1) }); }
+
 let last = performance.now(), acc = 0;
 renderer.setAnimationLoop((now) => {
-  if (dbg.manual) return;
-  acc += Math.min(0.1, (now - last) / 1000); last = now;
-  while (acc >= STEP) { tick(STEP, camera.position.x); acc -= STEP; }
-  post.draw(field.time);
+  if (manual) return;
+  const real = Math.min(0.1, (now - last) / 1000); last = now;
+  if (screen !== 'pause') { const slow = screen === 'play' ? 1 - 0.5 * day.rig.focus : 1; acc += real * slow; let n = 0; while (acc >= STEP && n++ < 6) { step(); acc -= STEP; } if (n >= 6) acc = 0; present(real); }
+  post.draw(day.game.field.time);
 });
+
+/** Hooks for tests and screenshots. Add ?manual to stop the clock. */
+(window as unknown as { __g: unknown }).__g = {
+  get day() { return day; }, get game() { return day.game; }, get field() { return day.game.field; }, get session() { return day.session; }, get screen() { return screen; }, get bot() { return bot; }, get input() { return inp; },
+  camera, renderer, post, controls, hud, go, newDay, shared, setBot: (o: { rides: number; diveWell?: boolean; reckless?: boolean } | null) => (bot = o ? new Autoplay(day.game, o) : null),
+  /** Runs the whole game for `sec` seconds, drawing nothing until draw(). */
+  run(sec: number, until?: (g: Game) => boolean) { for (let t = 0; t < sec; t += STEP) { step(); present(STEP); if (until?.(day.game)) return true; } return false; },
+  /** Sea only, for wave shots with a free camera. */
+  advance(sec: number, fx = 0, fine = 12) { const f = day.game.field; for (let t = 0; t < sec - fine; t += STEP) f.step(STEP); for (let t = 0; t < Math.min(sec, fine); t += STEP) { f.step(STEP); shared.u.uTime.value = f.time; day.ocean.update(renderer, STEP, fx); day.spray.update(STEP, fx); day.beach.update(STEP, day.line); } },
+  look(p: number[], t: number[], fov = 55) { camera.up.set(0, 1, 0); camera.position.set(p[0], p[1], p[2]); camera.fov = fov; camera.updateProjectionMatrix(); camera.lookAt(t[0], t[1], t[2]); },
+  draw() { post.draw(day.game.field.time); },
+};

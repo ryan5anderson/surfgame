@@ -58,6 +58,7 @@ export class FoamMap {
     [this.a, this.b] = [this.b, this.a];
     this.uniform.value = this.a.texture;
   }
+  dispose() { this.a.dispose(); this.b.dispose(); this.mat.dispose(); }
   clear(r: WebGLRenderer) {
     const old = r.getRenderTarget();
     for (const t of [this.a, this.b]) { r.setRenderTarget(t); r.clear(); }
