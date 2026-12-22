@@ -441,7 +441,7 @@ export class Poser {
     const t = s.turn, right = max(0, t), left = max(0, -t), live = wob(T * 1.7, 1) * 0.5 + wob(T * 2.9, 6) * 0.3;
     const backside = deep * ss(0.05, 0.3, -L), front_ = deep - backside; // in the tube the wave is on the side you lean to
     this.stick(r, 1, 0, back, -1.48); this.stick(r, 0, 0, front, -1.02);
-    const zMid = mix(back, front, 0.47 + 0.17 * s.weight + 0.02 * live), h = mix(0.715, 0.4, c) - 0.05 * s.crouchV * 0.05;
+    const zMid = mix(back, front, 0.47 + 0.17 * s.weight + 0.02 * live), h = mix(0.8, 0.4, Math.pow(c, 1.35)) - 0.05 * s.crouchV * 0.05;
     r.pel.set(0.05 + 0.115 * c, h + this.deck(0, zMid), zMid - 0.02); const bend = mix(0.24, 0.66, c);
     r.pelQ.copy(Q(-0.86 - 0.3 * s.turnHips * (s.turnHips > 0 ? 0.6 : 1.1), bend * 0.72, 0)); r.chQ.copy(Q(-0.5 - 0.62 * right + 0.95 * left + 0.2 * backside, bend + 0.16 * right + 0.05 * left, 0.05 - 0.1 * s.weight + 0.05 * live * 0.3)); r.headQ.copy(Q(s.look - s.turnHead * 0.78 - 0.08, 0.1 + 0.12 * on + 0.1 * deep, 0));
     r.knee[0].set(-0.86, 0.05, 0.42); r.knee[1].set(-0.72, 0.0, 0.8);
