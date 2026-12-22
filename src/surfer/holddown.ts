@@ -15,7 +15,7 @@ export class HoldDown {
   constructor(readonly H: number, severity: number, public breath: number, readonly lungs: boolean, private stamina: number, shallow: boolean) {
     const k = severity * (shallow ? 0.5 : 1);
     this.tumbleFor = (HOLD.tumbleBase + HOLD.tumblePerM * H) * k * lerp(1.18, 1, stamina);
-    this.depth = Math.min(shallow ? 0.8 : 9, (HOLD.depthBase + HOLD.depthPerM * H) * (0.7 + 0.3 * severity));
+    this.depth = Math.min(shallow ? 0.8 : 9, (HOLD.depthBase + HOLD.depthK * Math.pow(H, 1.3)) * (0.7 + 0.3 * severity));
   }
   /**
    * fighting: any key pressed while being tumbled. swim: 0/1. up: how much of the stroke points at the surface, -1..1.
@@ -30,7 +30,8 @@ export class HoldDown {
       if (this.time >= this.tumbleFor) this.phase = 'rise';
     } else {
       if (swim > 0) burn = HOLD.swimBurn;
-      this.depth -= (HOLD.buoyancy + swim * up * HOLD.swimSpeed * lerp(0.7, 1, this.stamina)) * dt;
+      // The leash and your own float always win in the end; swimming down only delays it.
+      this.depth -= (HOLD.buoyancy + swim * (up < 0 ? up * 0.3 : up) * HOLD.swimSpeed * lerp(0.7, 1, this.stamina)) * dt;
       if (this.depth <= 0) this.phase = 'up';
     }
     this.breath -= burn * weak * dt;

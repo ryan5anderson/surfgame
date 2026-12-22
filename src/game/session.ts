@@ -57,7 +57,7 @@ export function makeSession(seed: number, opts: Partial<Pick<Session, 'look' | '
 
 function makeBars(r: Rng, kind: DayKind): Pick<Session, 'peaks' | 'floor' | 'rip'> {
   // Three bars along half a kilometre of beach. The middle one is the main peak.
-  const gap = kind === 'lull' || kind === 'heavy' ? range(r, 135, 160) : kind === 'shoulder' ? range(r, 178, 200) : range(r, 160, 190);
+  const gap = kind === 'lull' || kind === 'heavy' ? range(r, 165, 185) : range(r, 192, 212);
   const mid = range(r, -18, 18);
   const xs = [mid - gap, mid, mid + gap];
   const good = () => range(r, 0.9, 1.2);
@@ -72,6 +72,9 @@ function makeBars(r: Rng, kind: DayKind): Pick<Session, 'peaks' | 'floor' | 'rip
       kPos: shape === 'both' || shape === 'left' ? good() : closing(),
     };
   });
+  // A makeable shoulder needs room: the next bar along must not shut it down early.
+  if (peaks[1].kPos > 0.5) peaks[2].kNeg = Math.max(peaks[2].kNeg, range(r, 0.8, 1.1));
+  if (peaks[1].kNeg > 0.5) peaks[0].kPos = Math.max(peaks[0].kPos, range(r, 0.8, 1.1));
   let rip: Rip | null = null;
   if (kind === 'rip') {
     const side = r() < 0.5 ? 0 : 1;
@@ -85,6 +88,6 @@ function makeBars(r: Rng, kind: DayKind): Pick<Session, 'peaks' | 'floor' | 'rip
     peaks[side].kPos = range(r, 1.05, 1.25);
     peaks[side + 1].kNeg = range(r, 1.05, 1.25);
   }
-  const floor = kind === 'rip' || kind === 'shoulder' ? range(r, 74, 88) : range(r, 44, 54);
+  const floor = kind === 'rip' || kind === 'shoulder' ? range(r, 80, 92) : range(r, 56, 66);
   return { peaks, floor, rip };
 }

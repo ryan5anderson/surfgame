@@ -29,22 +29,22 @@ export const BOARDS: Record<BoardId, BoardSpec> = {
   short: {
     id: 'short', name: 'Shortboard', fins: 'Thruster', blurb: "6'0\". Tight and sharp in steep waves. Slow to paddle, bogs down in weak surf.",
     len: 1.83, width: 0.48, thick: 0.06, paddle: 1.75, sprint: 2.9, catchSlope: 0.46, dive: 'duck', diveWindow: 0.62, diveDepth: 1, push: 0.8,
-    turn: 2.7, railTime: 0.16, grip: 13.5, slide: 0.25, drag: 0.128, glide: 0.25, pump: 1.35, pearl: 0.55, sweet: [3, 12],
+    turn: 2.7, railTime: 0.16, grip: 20, slide: 0.25, drag: 0.128, glide: 0.25, pump: 1.35, pearl: 0.55, sweet: [3, 12],
   },
   fish: {
     id: 'fish', name: 'Fish', fins: 'Twin fin', blurb: "5'6\". Fast and loose, flies over flat sections. Tail lets go if you push too hard.",
     len: 1.68, width: 0.54, thick: 0.066, paddle: 1.95, sprint: 3.1, catchSlope: 0.4, dive: 'duck', diveWindow: 0.5, diveDepth: 0.8, push: 0.92,
-    turn: 2.3, railTime: 0.2, grip: 8.6, slide: 0.8, drag: 0.095, glide: 0.75, pump: 1.1, pearl: 0.65, sweet: [2, 5],
+    turn: 2.3, railTime: 0.2, grip: 12.5, slide: 0.8, drag: 0.095, glide: 0.75, pump: 1.1, pearl: 0.65, sweet: [2, 5],
   },
   fun: {
     id: 'fun', name: 'Funboard', fins: '2+1', blurb: "7'6\". Steady and forgiving, catches waves early. Hard to get under whitewater.",
     len: 2.29, width: 0.56, thick: 0.073, paddle: 2.3, sprint: 3.45, catchSlope: 0.31, dive: 'duck', diveWindow: 0.34, diveDepth: 0.5, push: 1.15,
-    turn: 1.6, railTime: 0.32, grip: 11, slide: 0.35, drag: 0.108, glide: 0.6, pump: 0.65, pearl: 0.8, sweet: [2, 5],
+    turn: 1.6, railTime: 0.32, grip: 14.5, slide: 0.35, drag: 0.108, glide: 0.6, pump: 0.65, pearl: 0.8, sweet: [2, 5],
   },
   long: {
     id: 'long', name: 'Longboard', fins: 'Single fin', blurb: "9'2\". Glides into anything, big slow turns, walk to the nose. Turtle roll only.",
     len: 2.79, width: 0.58, thick: 0.078, paddle: 2.6, sprint: 3.7, catchSlope: 0.22, dive: 'roll', diveWindow: 0.44, diveDepth: 0.3, push: 1.4,
-    turn: 1.05, railTime: 0.5, grip: 9.5, slide: 0.3, drag: 0.1, glide: 0.85, pump: 0.25, pearl: 1.25, sweet: [1, 4],
+    turn: 1.05, railTime: 0.5, grip: 10.5, slide: 0.3, drag: 0.1, glide: 0.85, pump: 0.25, pearl: 1.25, sweet: [1, 4],
   },
 };
 export const BOARD_IDS: BoardId[] = ['short', 'fish', 'fun', 'long'];

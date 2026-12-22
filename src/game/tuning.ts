@@ -32,19 +32,21 @@ export const DIVE = {
 
 export const HOLD = {
   tumbleBase: 1.1, tumblePerM: 1.65, // seconds pinned = base + per metre of wave height
-  depthBase: 0.9, depthPerM: 0.75,
+  depthBase: 0.35, depthK: 0.62, // metres down = base + k * height^1.3
   calmBurn: 1 / 17, fightBurn: 1 / 6.5, swimBurn: 1 / 10, // breath per second
-  swimSpeed: 1.25, buoyancy: 0.22,
+  swimSpeed: 1.25, buoyancy: 0.4,
   windedAfter: 3.4, dazedAfter: 7.6, dazedBreath: 0.24,
-  emergency: 0.3, // breath left after the first lungful of water
+  emergency: 0.5, // breath left after the first lungful of water
   restTime: 9, // seconds on the sand to recover
 };
 
 export const RIDE = {
-  drag: 0.36, // multiplies each board's drag
+  drag: 0.27, // multiplies each board's drag
   turnLoss: 0.062, slideLoss: 0.9, flatLoss: 1.5, pumpGain: 2.5,
   popup: 0.72, popupLate: 2.6, // seconds
   maxSlope: 1.9, // tan of the steepest rideable face
   stallSpeed: 1.7, stallTime: 1.0,
+  carry: 0.5, // share of the wave's speed the water itself supplies near the crest
+  slideFall: 0.4, // seconds of full slide before you go down
   foamTime: 0.85, // seconds you can survive in whitewater, less on bigger waves
 };

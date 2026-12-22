@@ -12,7 +12,7 @@ import { clamp, lerp, smooth } from '../game/rng';
 export interface Slice { H: number; st: number; b: number; hol: number }
 
 export const backW = (H: number, st: number) => lerp(17, 3.2 + 2.3 * H, st * 0.85);
-export const frontW = (H: number, st: number) => lerp(17, 0.45 + 0.95 * H, st);
+export const frontW = (H: number, st: number) => lerp(17, 0.4 + 0.8 * H, st);
 export const crestY = (H: number) => 0.78 * H;
 export const troughY = (H: number, st: number) => -0.22 * H * st;
 /** Length of the front sheet from crest to flat water. */

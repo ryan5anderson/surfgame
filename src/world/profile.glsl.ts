@@ -1,7 +1,7 @@
 /** GLSL copy of profile.ts. Keep the two in step. */
 export const PROFILE_GLSL = /* glsl */ `
 float backW(float H,float st){return mix(17.,3.2+2.3*H,st*.85);}
-float frontW(float H,float st){return mix(17.,.45+.95*H,st);}
+float frontW(float H,float st){return mix(17.,.4+.8*H,st);}
 float crestY(float H){return .78*H;}
 float troughY(float H,float st){return -.22*H*st;}
 float frontLen(float H,float st){return frontW(H,st)*3.4+2.*H;}

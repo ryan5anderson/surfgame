@@ -153,12 +153,12 @@ export class WaveField {
       if (s < 2) w.H[i] *= Math.exp(-dt * 1.3);
     }
     // Neighbouring slices pull each other along, so crests bend smoothly instead of tearing.
-    const R = 34;
+    const R = 46;
     let sum = 0;
     for (let k = -R; k <= R; k++) sum += c[clampI(k)];
     for (let i = 0; i < NX; i++) {
       const mean = sum / (2 * R + 1);
-      const v = lerp(c[i], mean, 0.9);
+      const v = lerp(c[i], mean, 0.95);
       w.s[i] -= v * (w.s[i] < 0 ? 0.35 : 1) * dt;
       sum += c[clampI(i + R + 1)] - c[clampI(i - R)];
     }

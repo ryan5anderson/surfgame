@@ -42,8 +42,9 @@ export class Ride {
   slide = 0; inTube = false; noseTime = 0; tubeTime = 0; topSpeed = 0; length = 0; nose = 0;
   points = 0; tricks: Trick[] = [];
   onTrick: ((t: Trick, pts: number) => void) | null = null;
-  private pop = 0; private stall = 0; private foam = 0; private pearl = 0; private rail = 0;
+  private pop = 0; private stall = 0; private foam = 0; private pearl = 0; private rail = 0; private loose = 0; private exit = 0;
   private turnStart = 0; private turnSum = 0; private turnHf = 0; private lastTrick = -9;
+  private leaving = false; // punching through the crest on the way out
   private pumpPhase = 0; private startX: number;
   private readonly q = { s: 0, H: 0, st: 0, b: 0, hol: 0 };
 
@@ -106,10 +107,11 @@ export class Ride {
     // Fins hold until the side force beats them. Steep, fast and hard lets go.
     const force = Math.abs(rate) * this.v * (1 + 0.32 * Math.max(0, this.slope - 0.7));
     const over = force / (spec.grip * (1 - 0.35 * clamp(misfit))) - 1;
-    this.slide = damp(this.slide, over > 0 ? clamp(over * 1.6 * (0.6 + spec.slide)) : 0, over > 0 ? 7 : 3.2, dt);
+    this.slide = damp(this.slide, over > 0 ? clamp(over * 1.2 * (0.6 + spec.slide)) : 0, over > 0 ? 7 : 3.2, dt);
     rate *= 1 + this.slide * spec.slide * 0.9;
     this.heading = wrap(this.heading + rate * dt);
-    if (this.slide > 0.88 && standing) { this.wipe('slide'); return this.status; }
+    this.loose = this.slide > 0.85 && standing ? this.loose + dt : 0;
+    if (this.loose > RIDE.slideFall) { this.wipe('slide'); return this.status; }
 
     // --- speed
     const sh = -Math.cos(this.heading); // share of travel towards the beach
@@ -128,8 +130,16 @@ export class Ride {
     this.v = Math.max(0, this.v + a * dt);
 
     // --- motion. Water near the crest already moves with the wave, so high on the face you need less speed to stay with it.
-    const carry = c * (1 - 0.34 * this.hf * q.st);
+    const carry = c * (1 - RIDE.carry * this.hf * q.st);
     this.xi += (this.v * sh * Math.cos(incl) - carry) * dt;
+    // The crest holds you in unless you clearly aim out the back, so turning at the top does not end the ride by accident.
+    const edge = 0.12 + 0.05 * this.H;
+    const out = Math.cos(this.heading), meant = -ctl.steer * this.dir > 0.4; // still turning towards the back
+    this.leaving = standing && meant && out > 0.35 && q.b < 0.5 && this.xi < edge + 0.3 * this.H;
+    if (standing && this.xi < edge && q.b < 0.5) {
+      if (out > (meant ? 0.6 : 0.72)) this.exit += dt; else this.exit = 0;
+      if (this.exit < 0.2) { this.xi = Math.max(this.xi, edge); if (out > 0.2 && !meant) this.heading = wrap(this.heading + this.dir * out * 2.4 * dt); }
+    } else this.exit = 0;
     const vx = this.v * Math.sin(this.heading);
     this.x += vx * dt; this.length += Math.hypot(vx, c) * dt * (standing ? 1 : 0);
     if (standing) { this.upTime += dt; this.topSpeed = Math.max(this.topSpeed, this.v); if (Math.abs(vx) > 0.8) this.dir = vx > 0 ? 1 : -1; }
@@ -150,7 +160,7 @@ export class Ride {
   private hazards(dt: number, ctl: RideControl, ft: number, sh: number, standing: boolean) {
     const { spec, q } = this;
     // Nose digs in: straight down something steep with weight forward. Long boards worst.
-    const steep = this.slope - (1.5 - 0.42 * spec.pearl) - 0.25 * Math.max(0, -ctl.weight) + 0.2 * Math.max(0, ctl.weight) * (1 - this.nose);
+    const steep = this.slope - (1.05 - 0.36 * spec.pearl + 0.25 * (1 - smooth(2, 6, ft))) - 0.25 * Math.max(0, -ctl.weight) + 0.2 * Math.max(0, ctl.weight) * (1 - this.nose);
     this.pearl = steep > 0 && sh > 0.82 && this.hf > 0.25 ? this.pearl + dt * (1 + steep * 3) : Math.max(0, this.pearl - dt * 2);
     if (this.pearl > 0.42) return this.wipe('pearl');
 
@@ -159,12 +169,13 @@ export class Ride {
       barrelPt(LIP_U, q, pt);
       const k = smooth(0, 0.5, q.b), tipX = pt[0] * k, tipY = lerp(plainY(0, q), pt[1], k);
       const base = faceY(q, this.xi), head = base + (ctl.crouch ? 0.75 : 1.35);
-      const under = this.xi < tipX + 0.15 * this.H && q.b > 0.22;
+      const under = !this.leaving && this.xi < tipX + 0.15 * this.H && q.b > 0.22;
       if (under) {
         // Roof height above the rider at this depth inside the tube.
         const f = clamp(this.xi / Math.max(0.05, tipX)), roof = crestY(q.H) - (crestY(q.H) - tipY) * f * f - 0.1 * q.H;
         if (roof > head - 0.3) { this.inTube = true; }
-        else if (this.H > 0.75 || q.b > 0.75) return this.wipe('lip');
+        else if (q.b < 0.6 && head - roof < 0.5) this.crouch = 1; // ducks under a lip that is only just starting to throw
+        else if (this.H > 1.05 || (q.b > 0.85 && this.H > 0.75)) return this.wipe('lip');
       }
       if (q.b > 0.93 && this.xi < tipX && this.H > 0.6) return this.wipe(this.inTube ? 'closeout' : 'lip');
     }
