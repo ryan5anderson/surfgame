@@ -1,4 +1,4 @@
-import { PerspectiveCamera, Scene, Vector2, WebGLRenderer } from 'three';
+import { PerspectiveCamera, Scene, Vector2, Vector4, WebGLRenderer } from 'three';
 import { Autoplay } from './game/autoplay';
 import { Controls, idleInput, type Input } from './game/input';
 import { clamp, damp } from './game/rng';
@@ -141,6 +141,7 @@ function present(dt: number) {
   const dazed = g.condition === 'dazed' ? 0.55 : g.condition === 'lungs' ? 0.32 : 0, beat = Math.pow(0.5 + 0.5 * Math.sin(menuBeat(dt, low)), 6);
   s('uBlur', screen === 'menu' ? 0 : Math.max(dazed, sub > 0.5 ? 0.22 : 0, g.mode === 'under' && h?.phase === 'tumble' ? 0.5 : 0)); s('uWobble', dazed + (sub > 0.5 ? 0.35 : 0)); s('uFocus', screen === 'play' ? rig.focus : 0);
   s('uTunnel', g.mode === 'dead' ? 1 : g.mode === 'under' ? low * (0.75 + 0.25 * beat) : g.condition === 'lungs' ? 0.22 + 0.12 * beat : 0, 5); grade.uFade.value = g.mode === 'dead' ? clamp((endT - 1.5) / 4.5) * 0.94 : damp(grade.uFade.value, 0, 3, dt);
+  const inSea = g.inWater && g.mode !== 'ride'; (day.ocean.uniforms.uBody.value as Vector4).set(g.x, g.y, g.z, damp((day.ocean.uniforms.uBody.value as Vector4).w, inSea ? (g.mode === 'dive' ? 0.72 : 0.5) : 0, 6, dt));
   day.beach.update(dt, day.line); day.ocean.update(renderer, dt, g.x);
 }
 let beatP = 0; const menuBeat = (dt: number, low: number) => (beatP += dt * (6 + 7 * low));

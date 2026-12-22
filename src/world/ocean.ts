@@ -1,6 +1,6 @@
 import {
   BufferAttribute, BufferGeometry, DataTexture, DoubleSide, FloatType, Group, HalfFloatType, InstancedBufferAttribute, InstancedBufferGeometry,
-  LinearFilter, Mesh, NearestFilter, RedFormat, RGBAFormat, ShaderMaterial, type IUniform, type WebGLRenderer,
+  LinearFilter, Mesh, NearestFilter, RedFormat, RGBAFormat, ShaderMaterial, Vector4, type IUniform, type WebGLRenderer,
 } from 'three';
 import { NX } from './bathymetry';
 import { COMMON_GLSL, GLINTS_GLSL } from './common.glsl';
@@ -45,7 +45,7 @@ ${COMMON_GLSL}
 ${GLINTS_GLSL}
 uniform sampler2D uFoam,uBed;
 uniform vec3 uDeep,uMid,uShallow,uGlow,uFoamCol,uFoamShade,uSandWet;
-uniform float uWind;
+uniform float uWind; uniform vec4 uBody;
 varying vec3 vW,vN; varying vec4 vWave; varying vec3 vFace; varying float vHole;
 void main(){
   #ifndef SHEET
@@ -165,6 +165,8 @@ void main(){
   }
   col=applyHaze(col,vW);
   float alpha=smoothstep(.0,.16,depth+fa*.05); alpha=max(alpha*mix(.72,1.,smoothstep(.1,1.1,depth)),fa*smoothstep(-.02,.04,depth));
+  // Clear water around the player, so a body under the surface reads as a body.
+  vec3 bd=vW-uBody.xyz; alpha*=1.-uBody.w*exp(-dot(bd.xz,bd.xz)*.42)*(1.-fa)*(1.-fres*.7);
   if(alpha<.01) discard;
   gl_FragColor=vec4(col,under?1.:alpha);
 }
@@ -187,7 +189,7 @@ export class Ocean {
     this.uniforms = {
       ...shared.u, uWaves: waves, uFoam: this.foam.uniform, uBed: { value: this.bedTex },
       uSheet: { value: new Array(MAX_WAVES).fill(0) }, uHollow: { value: field.session.hollow }, uWind: { value: field.session.wind },
-      uChopA: { value: 0.035 + 0.05 * Math.max(0, -field.session.wind) }, uFocusX: { value: 0 },
+      uChopA: { value: 0.035 + 0.05 * Math.max(0, -field.session.wind) }, uFocusX: { value: 0 }, uBody: { value: new Vector4(0, 0, 0, 0) },
     };
     this.group.add(this.makeGrid(quality));
     this.sheets = this.makeSheets(quality);

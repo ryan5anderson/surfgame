@@ -21,7 +21,9 @@ export class Spray {
       uniforms: { ...shared.u }, transparent: true, depthWrite: false,
       vertexShader: /* glsl */ `
         attribute vec4 info; attribute float seed; varying float vA,vS,vBig; varying vec3 vW; uniform vec2 uRes;
-        void main(){ vec4 mv=viewMatrix*vec4(position,1.); gl_Position=projectionMatrix*mv; vW=position; vS=seed;
+        void main(){ vec4 mv=viewMatrix*vec4(position,1.); vW=position; vS=seed;
+          // Mist is tested as if it sat in front of itself by its own radius, so water never slices it in half.
+          float far=length(mv.xyz); gl_Position=projectionMatrix*vec4(mv.xyz*(1.-smoothstep(.12,.3,info.x)*min(.6,info.x*2.2/max(far,.1))),1.);
           float t=info.z/max(info.w,.01); vA=info.y*smoothstep(0.,.10,t)*(1.-t)*(1.-t*.3); vBig=smoothstep(.12,.3,info.x);
           float px=info.x*(1.+t*mix(.4,2.2,vBig))*projectionMatrix[1][1]*uRes.y*.5/max(-mv.z,.3);
           vA*=min(1.,px/1.6); gl_PointSize=clamp(px,1.6,uRes.y*.4); // tiny drops fade rather than flicker

@@ -1,7 +1,7 @@
 import { HalfFloatType, Vector2, Vector3, WebGLRenderTarget, type Camera, type Scene, type WebGLRenderer } from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { TexturePass } from 'three/addons/postprocessing/TexturePass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import type { Palette } from './palettes';
 
@@ -41,21 +41,22 @@ const GRADE = {
 
 export class Post {
   readonly composer: EffectComposer;
-  private render: RenderPass; private bloom: UnrealBloomPass; readonly grade: ShaderPass;
-  constructor(private r: WebGLRenderer, scene: Scene, cam: Camera, samples = 4) {
+  /** The scene is drawn and edge-smoothed once, here. Everything after works on plain images: resolving at every stage cost 20 ms a frame. */
+  readonly target: WebGLRenderTarget; readonly bloom: UnrealBloomPass; readonly grade: ShaderPass;
+  constructor(private r: WebGLRenderer, private scene: Scene, private cam: Camera, samples = 4) {
     const s = r.getDrawingBufferSize(new Vector2());
-    this.composer = new EffectComposer(r, new WebGLRenderTarget(s.x, s.y, { type: HalfFloatType, samples, stencilBuffer: true }));
-    this.render = new RenderPass(scene, cam);
+    this.target = new WebGLRenderTarget(s.x, s.y, { type: HalfFloatType, samples, stencilBuffer: true, resolveDepthBuffer: false, resolveStencilBuffer: false });
+    this.composer = new EffectComposer(r, new WebGLRenderTarget(s.x, s.y, { type: HalfFloatType, depthBuffer: false }));
     this.bloom = new UnrealBloomPass(new Vector2(s.x / 2, s.y / 2), 0.5, 0.62, 0.78);
     this.grade = new ShaderPass(GRADE);
-    this.composer.addPass(this.render); this.composer.addPass(this.bloom); this.composer.addPass(this.grade);
+    this.composer.addPass(new TexturePass(this.target.texture)); this.composer.addPass(this.bloom); this.composer.addPass(this.grade);
   }
   setPalette(p: Palette) {
     this.bloom.strength = p.bloom; const u = this.grade.uniforms;
     u.uExposure.value = p.exposure; u.uSat.value = p.saturation; u.uShadow.value.set(p.shadowTint.r, p.shadowTint.g, p.shadowTint.b);
   }
   setSize(w: number, h: number, dpr: number) {
-    this.composer.setPixelRatio(dpr); this.composer.setSize(w, h); this.grade.uniforms.uRes.value.set(w * dpr, h * dpr);
+    this.composer.setPixelRatio(dpr); this.composer.setSize(w, h); this.target.setSize(Math.round(w * dpr), Math.round(h * dpr)); this.grade.uniforms.uRes.value.set(w * dpr, h * dpr);
   }
-  draw(time: number) { this.grade.uniforms.uTime.value = time; this.composer.render(); }
+  draw(time: number) { this.grade.uniforms.uTime.value = time; this.r.setRenderTarget(this.target); this.r.clear(); this.r.render(this.scene, this.cam); this.r.setRenderTarget(null); this.composer.render(); }
 }
