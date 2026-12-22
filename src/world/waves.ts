@@ -82,7 +82,7 @@ export class WaveField {
     return this.queue;
   }
 
-  spawn(H0: number, set: boolean, tilt = this.session.angle + range(this.r, -0.05, 0.05), s0 = WAVE.spawnS): Wave {
+  spawn(H0: number, set: boolean, tilt = this.session.angle + range(this.r, -0.05, 0.05), s0 = WAVE.spawnS, later = false): Wave {
     const used = new Set(this.waves.map((w) => w.slot));
     let slot = 0;
     while (used.has(slot)) slot++;
@@ -97,17 +97,22 @@ export class WaveField {
       w.s[i] = s0 + x * Math.tan(tilt) + 2.2 * Math.sin(x * 0.021 + p1);
       w.focus[i] = 1 + 0.05 * Math.sin(x * 0.034 + p2) + 0.03 * Math.sin(x * 0.079 + p1);
     }
-    w.forecast = this.runAhead(w);
+    const job = this.runAhead(w);
+    w.forecast = job.f;
+    if (later) this.jobs.push(job); else while (job.go()) { /* finish now */ }
     this.waves.push(w);
     this.onSpawn?.(w);
     return w;
   }
 
-  private runAhead(src: Wave): Forecast {
+  /** Forecasts still being worked out. Done a little per step, long before the wave reaches anyone, so nothing stutters. */
+  private jobs: { f: Forecast; go: () => boolean }[] = [];
+  private runAhead(src: Wave): { f: Forecast; go: () => boolean } {
     const w: Wave = { ...src, s: src.s.slice(), H: src.H.slice(), st: src.st.slice(), b: src.b.slice() };
     const f: Forecast = { t: new Float32Array(NX).fill(Infinity), s: new Float32Array(NX) };
-    const dt = 1 / 15;
-    for (let n = 0; n < 1800; n++) {
+    const dt = 1 / 15; let n = 0;
+    const go = () => {
+      if (n++ >= 1800) return false;
       this.stepWave(w, dt);
       let open = false;
       for (let i = 0; i < NX; i++) {
@@ -115,9 +120,9 @@ export class WaveField {
           if (f.t[i] === Infinity) { f.t[i] = w.age; f.s[i] = w.s[i]; }
         } else if (w.s[i] > 12) open = true;
       }
-      if (!open) break;
-    }
-    return f;
+      return open;
+    };
+    return { f, go };
   }
 
   private readonly cTmp = new Float32Array(NX);
@@ -134,8 +139,8 @@ export class WaveField {
       let b = w.b[i];
       if (b <= 0) {
         // Shoaling: low and round offshore, taller as the bottom comes up.
-        const shoal = 0.56 + 0.44 * Math.exp(-Math.max(0, d / dB - 1) * 0.9);
-        const Hr = w.H0 * w.focus[i] * shoal * (1 - 0.3 * bed.scour[i] * smooth(170, 90, s));
+        const deep = d / dB - 1, shoal = deep > 9 ? 0.56 : 0.56 + 0.44 * Math.exp(-Math.max(0, deep) * 0.9);
+        const Hr = w.H0 * w.focus[i] * shoal * (bed.scour[i] < 1e-4 ? 1 : 1 - 0.3 * bed.scour[i] * smooth(170, 90, s));
         w.H[i] = Hr * w.fade;
         const ratio = w.H[i] / (WAVE.gamma * d);
         w.st[i] = smooth(0.3, 0.98, ratio);
@@ -185,8 +190,9 @@ export class WaveField {
     this.fillQueue(this.time + 400);
     while (this.queue.length && this.queue[0].at <= this.time && this.waves.length < MAX_WAVES) {
       const q = this.queue.shift()!;
-      this.spawn(q.H0, q.set);
+      this.spawn(q.H0, q.set, undefined, undefined, true);
     }
+    for (let k = 0; k < 6 && this.jobs.length; k++) if (!this.jobs[0].go()) this.jobs.shift();
     for (const w of this.waves) this.stepWave(w, dt);
     this.waves = this.waves.filter((w) => {
       let max = -1e9, tall = 0;

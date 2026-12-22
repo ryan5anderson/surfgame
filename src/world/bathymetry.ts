@@ -11,6 +11,10 @@ export function baseDepth(s: number): number {
   return 0.42 * (1 - Math.exp(-s / 9)) + 0.62 * Math.pow(s / 70, 2.35);
 }
 
+// Looked up millions of times a second, so it is tabulated. Offshore the curve is smooth enough that nothing is lost.
+const LUT_N = 2400, LUT_STEP = 0.25, LUT = Float64Array.from({ length: LUT_N + 2 }, (_, i) => baseDepth(i * LUT_STEP));
+const fastDepth = (s: number) => { const f = Math.min(LUT_N, s / LUT_STEP), i = f | 0; return LUT[i] + (LUT[i + 1] - LUT[i]) * (f - i); };
+
 /** The seabed. Bars shift the whole depth profile seaward or shoreward, so breaking follows from depth alone. */
 export class Seabed {
   readonly bar = new Float32Array(NX); // seaward shift of the break line per slice, m
@@ -54,14 +58,14 @@ export class Seabed {
   depth(x: number, s: number): number {
     if (s <= 0) return baseDepth(s);
     const bar = this.at(this.bar, x) * smooth(6, 48, s);
-    const d = baseDepth(Math.max(0.5, s - bar));
-    return d + this.at(this.scour, x) * 1.3 * smooth(8, 40, s) * (1 - smooth(130, 190, s));
+    const d = fastDepth(Math.max(0.5, s - bar));
+    return !this.session.rip ? d : d + this.at(this.scour, x) * 1.3 * smooth(8, 40, s) * (1 - smooth(130, 190, s));
   }
 
   depthSlice(i: number, s: number): number {
     if (s <= 0) return baseDepth(s);
-    const d = baseDepth(Math.max(0.5, s - this.bar[i] * smooth(6, 48, s)));
-    return d + this.scour[i] * 1.3 * smooth(8, 40, s) * (1 - smooth(130, 190, s));
+    const d = fastDepth(Math.max(0.5, s - this.bar[i] * (s > 48 ? 1 : smooth(6, 48, s))));
+    return this.scour[i] < 1e-4 ? d : d + this.scour[i] * 1.3 * smooth(8, 40, s) * (1 - smooth(130, 190, s));
   }
 
   /** Seaward current in m/s at a point (rip only). */

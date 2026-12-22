@@ -47,7 +47,7 @@ export function makeSession(seed: number, opts: Partial<Pick<Session, 'look' | '
     H: faceFt * FT,
     period: range(r, 10, 13) + size * 3,
     setSize: Math.round(range(r, 3, 4.4) + size),
-    lull: kind === 'heavy' ? range(r, 34, 44) : range(r, 48, 80),
+    lull: kind === 'heavy' ? range(r, 32, 40) : range(r, 38, 62),
     wind,
     hollow: clamp(0.35 + 0.35 * wind + 0.35 * size + range(r, -0.1, 0.1), 0.15, 1),
     angle: range(r, -0.07, 0.07),

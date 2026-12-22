@@ -95,7 +95,7 @@ export class Ride {
       this.pop += dt / RIDE.popup;
       if (this.pop >= 1) this.status = 'riding';
     }
-    if (this.status === 'prone' && (this.time > RIDE.popupLate || (this.b > 0.25 && this.H > 0.5))) { this.wipe('late'); return this.status; }
+    if (this.status === 'prone' && (this.time > RIDE.popupLate || (this.b > 0.42 && this.H > 0.5))) { this.wipe('late'); return this.status; }
 
     // --- steering: the board rolls onto its rail first, then turns
     const control = standing ? 1 : this.status === 'popup' ? 0.45 : 0.3;

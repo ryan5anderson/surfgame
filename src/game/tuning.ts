@@ -20,7 +20,7 @@ export const PADDLE = {
   coast: 0.45, // how quickly it slows when you stop
   turn: 1.25, // rad/s at the shortest board
   sprintCost: 0.052, paddleCost: 0.007, rest: 0.034, // stamina per second
-  surfPull: 0.62, // share of gravity along the face that pulls you into a wave
+  surfPull: 1, // share of gravity along the face that pulls you into a wave
 };
 
 export const DIVE = {

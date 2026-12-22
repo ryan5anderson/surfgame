@@ -191,7 +191,7 @@ export class Game {
       if (this.met.has(w.id)) continue;
       this.field.slice(w, this.x, q);
       const f = w.forecast, i = clamp(Math.round(this.x + 256), 0, 511);
-      const broken = q.b > 0 || (f && f.s[i] > this.s + 1); // will have broken by the time it gets here
+      const broken = q.b > 0 || (f && f.s[i] > this.s - 1.2 * q.H); // will have broken by the time it gets here
       const gap = q.s - this.s - q.H * 1.2 - 0.25;
       if (!broken || gap < -0.5 || q.H < 0.25) continue;
       const c = this.field.speedAt(w, this.x) + Math.max(0, this.v * Math.cos(this.heading));
@@ -351,7 +351,7 @@ export class Game {
     const fighting = !!(inp.mx || inp.my || inp.space || inp.sprint || inp.dive);
     h.step(dt, fighting, inp.space ? 1 : 0, clamp(inp.lookY * 1.15, -1, 1));
     this.breath = h.breath;
-    if (h.phase === 'tumble') this.s -= (1.5 + 0.75 * h.H) * smooth(0, 0.4, h.time) * (1 - 0.6 * (h.time / h.tumbleFor)) * dt; // dragged in with the wave
+    if (h.phase === 'tumble') this.s -= (2.6 + 1.5 * h.H) * smooth(0, 0.4, h.time) * (1 - 0.6 * (h.time / h.tumbleFor)) * dt; // dragged in with the wave
     this.s = Math.max(this.s, 4);
     this.y = damp(this.y, this.eta() - Math.min(h.depth, this.field.bed.depth(this.x, this.s)), 5, dt);
     if (!had && h.tookWater) this.say({ t: 'lungs' });
