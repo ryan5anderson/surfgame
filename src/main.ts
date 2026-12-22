@@ -36,7 +36,7 @@ function tick(dt: number, fx: number) {
   field.step(dt); shared.u.uTime.value = field.time; ocean.update(renderer, dt, fx); spray.update(dt, fx);
 }
 const dbg = {
-  field, session, camera, manual: q.has('manual'),
+  field, session, camera, spray, post, ocean, manual: q.has('manual'),
   advance(sec: number, fx = 0, fine = 12) { for (let t = 0; t < sec - fine; t += STEP) field.step(STEP); for (let t = 0; t < Math.min(sec, fine); t += STEP) tick(STEP, fx); },
   look(p: number[], t: number[], fov = 55) { camera.position.set(p[0], p[1], p[2]); camera.fov = fov; camera.updateProjectionMatrix(); camera.lookAt(t[0], t[1], t[2]); },
   draw() { post.draw(field.time); },

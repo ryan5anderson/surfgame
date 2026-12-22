@@ -135,17 +135,21 @@ void main(){
   float fa=clamp(max(max(thick,old),shoreF*.9),0.,1.);
   // Whitewater is lit like piles of cotton: bright round tops, saturated blue creases.
   vec2 pf=mix(p*.16,vec2(x*.16,(sheet>.5&&u>0.?vFace.y*.17-uTime*.20:s*.16)),bore);
-  vec3 pu1=texture2D(uPuffs,pf).xyz, pu2=texture2D(uPuffs,pf*2.7+.37).xyz;
-  vec2 bump=(pu1.xy*2.-1.)*1.0+(pu2.xy*2.-1.)*.7;
-  float ph=pu1.z*.62+pu2.z*.38; float big=texture2D(uPuffs,vec2(x*.043,pf.y*.33)).z;
-  vec3 fn=normalize(N+(T*bump.x+B*bump.y)*mix(.8,1.7,bore));
+  vec3 pu1=texture2D(uPuffs,pf).xyz, pu2=texture2D(uPuffs,pf*2.7+.37).xyz, pu3=texture2D(uPuffs,pf*7.3+.11).xyz;
+  float lay=(1.-sheet*smoothstep(-.02,.22,u)*seam)*smoothstep(.10,.6,cover); // the churned water left behind the crest, seen from the drone
+  vec2 bump=(pu1.xy*2.-1.)*1.0+(pu2.xy*2.-1.)*.7+(pu3.xy*2.-1.)*.55*near2;
+  float ph=pu1.z*.50+pu2.z*.32+pu3.z*.18; float big=texture2D(uPuffs,vec2(x*.043,pf.y*.33)).z;
+  vec3 fn=normalize(N+(T*bump.x+B*bump.y)*mix(.8,1.7,max(bore,lay)));
   float fl=clamp(dot(fn,normalize(uSunDir+vec3(0.,.55,0.)))*.66+.20,0.,1.);
   float ao=mix(.9,.45+.55*smoothstep(-.1,.7,hf),bore)*mix(1.,smoothstep(.02,.5,ph),.55)*mix(1.,.72+.42*big,bore); ao=max(ao,.55*tip);
   float lum=clamp(fl*.95+ph*.25,0.,1.)*ao;
+  float roll=texture2D(uPuffs,vec2(x*.05,s*.075)).z; // broad billows
+  float lumL=.27+(ph-.5)*.95+(fl-.72)*1.1+(roll-.5)*.75+(lace-.5)*.45+.16*smoothstep(.6,1.05,hf);
+  lum=mix(lum,clamp(lumL,0.,1.),lay);
   vec3 fmid=uFoamShade*1.1+uFoamCol*.30;
-  vec3 foam=mix(uFoamShade*.8,fmid,smoothstep(.0,.20,lum)); foam=mix(foam,uFoamCol,smoothstep(.12,.52,lum+.25*tip));
+  vec3 foam=mix(uFoamShade*.8,fmid,smoothstep(.0,mix(.20,.42,lay),lum)); foam=mix(foam,uFoamCol,smoothstep(mix(.12,.26,lay),mix(.52,.95,lay),lum+.25*tip));
   foam*=.80+.15*dot(uSun,vec3(.333))*fl; foam=mix(foam,foam*(uAmbient*.5+.66),.35);
-  foam=mix(foam,uFoamShade*.55,cave*.6);
+  foam*=1.+lay*(.30*smoothstep(.50,.95,lum)-.08); foam=mix(foam,uFoamShade*.55,cave*.6);
   col=mix(col,foam,fa);
 
   if(under){ // looking up at the surface from below
