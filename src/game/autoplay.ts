@@ -26,7 +26,7 @@ export class Autoplay {
   private target: Wave | null = null; private brain: RideBrain | null = null; private side: 1 | -1 = 1; private stuck = 0;
   readonly plan: ReturnType<typeof readBreak>;
   log: string[] = [];
-  constructor(private g: Game, private o: { rides: number; diveWell?: boolean; reckless?: boolean } = { rides: 1 }) { this.plan = readBreak(g); }
+  constructor(private g: Game, private o: { rides: number; diveWell?: boolean; reckless?: boolean; sit?: number; edge?: number } = { rides: 1 }) { this.plan = readBreak(g); }
 
   private steer(inp: Input, h: number) { const e = wrap(h - this.g.heading); inp.mx = clamp(e * 2.5, -1, 1); return Math.abs(e); }
 
@@ -67,9 +67,9 @@ export class Autoplay {
       const f = g.field; let next: Wave | null = null, near = 1e9;
       for (const w of f.waves) { const q = f.slice(w, g.x); const d = q.s - g.s; if (w.set && d > 0 && d < near) { near = d; next = w; } }
       const i = clamp(Math.round(peakX + 256), 0, 511);
-      const spotS = (next?.forecast?.s[i] || peakS) + 3.5, p = next ? readPeel(next, peakX) : null;
+      const spotS = (next?.forecast?.s[i] || peakS) + (this.o.sit ?? 3.5), p = next ? readPeel(next, peakX) : null;
       this.side = p && p.peel === 'left' ? 1 : p && p.peel === 'right' ? -1 : p && p.pos < p.neg ? 1 : -1;
-      const tx = peakX + this.side * 5, dx = tx - g.x, ds = spotS - g.s, far = Math.hypot(dx, ds);
+      const tx = peakX + this.side * (this.o.edge ?? 5), dx = tx - g.x, ds = spotS - g.s, far = Math.hypot(dx, ds);
       if (next && near < 9 + g.spec.len * 5 && far < 12) { this.goal = 'catch'; this.target = next; return inp; }
       if (far > 4) { this.steer(inp, Math.atan2(dx, ds)); inp.my = 1; inp.sprint = far > 25 && g.stamina > 0.6; } else this.steer(inp, 0);
       return inp;

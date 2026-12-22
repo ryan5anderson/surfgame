@@ -49,6 +49,8 @@ export class Game {
   mode: Mode = 'beach';
   x = 0; s = -14; y = 0; // s = metres offshore; negative = on the sand
   heading = 0; v = 0;
+  /** 0 fresh .. 1 beaten up: how much repeated hold-downs have taken out of you. Limits the breath you can get back. */
+  wear = 0;
   stamina = 1; breath = 1; condition: Condition = 'ok';
   private condTime = 0;
   dive: { t: number; kind: 'duck' | 'roll'; hold: number; done: DiveResult | null } | null = null;
@@ -82,6 +84,7 @@ export class Game {
   get z() { return -this.s; }
   get inWater() { return !['beach', 'rest', 'done'].includes(this.mode); }
   get canFinish() { return this.mode === 'beach' && this.enteredWater && this.s < -3 && this.condition !== 'dazed' && this.condition !== 'lungs'; }
+  get breathCap() { return (this.condition === 'lungs' ? 0.5 : 1) * (1 - HOLD.wearBreath * this.wear); }
   get speedCap() { return this.condition === 'dazed' ? 0.62 : this.condition === 'lungs' ? 0.55 : this.condition === 'winded' ? 0.85 : 1; }
   get bestRide() { return this.rides.reduce((m, r) => Math.max(m, r.score), 0); }
   get total() { return this.rides.map((r) => r.score).sort((a, b) => b - a).slice(0, 2).reduce((a, b) => a + b, 0); }
@@ -101,7 +104,8 @@ export class Game {
     if (this.condition === 'winded' && this.condTime > 22) { this.condition = 'ok'; this.say({ t: 'recovered' }); }
     const cap = this.condition === 'winded' ? 0.6 : this.condition === 'ok' ? 1 : 0.45;
     if (this.stamina > cap) this.stamina = damp(this.stamina, cap, 0.8, dt);
-    if (this.mode !== 'under') this.breath = Math.min(this.condition === 'lungs' ? 0.5 : 1, this.breath + dt * 0.11);
+    if (this.mode === 'under') { if (this.hold!.time > HOLD.wearAfter) this.wear = Math.min(1, this.wear + dt * HOLD.wearPerSec); }
+    else { this.wear = Math.max(0, this.wear - dt * HOLD.wearOff); this.breath = Math.min(this.breathCap, this.breath + dt * 0.11); }
 
     // Shoves fade out over about a second.
     const k = Math.exp(-1.7 * dt);
@@ -157,7 +161,7 @@ export class Game {
 
   private rest(dt: number) {
     this.restT += dt; this.v = 0; this.y = this.ground.heightAt(this.x, this.z);
-    this.stamina = Math.min(0.8, this.stamina + dt * 0.06); this.breath = Math.min(1, this.breath + dt * 0.1);
+    this.stamina = Math.min(0.8, this.stamina + dt * 0.06); this.wear = Math.max(0, this.wear - dt / HOLD.restTime); this.breath = Math.min(1, this.breath + dt * 0.1);
     if (this.restT > HOLD.restTime) { this.condition = 'ok'; this.mode = 'beach'; this.say({ t: 'recovered' }); }
   }
 
@@ -367,7 +371,7 @@ export class Game {
     }
   }
   private floating(dt: number, inp: Input) {
-    this.floatT += dt; this.v = 0; this.breath = Math.min(this.condition === 'lungs' ? 0.5 : 1, this.breath + dt * 0.24);
+    this.floatT += dt; this.v = 0; this.breath = Math.min(this.breathCap, this.breath + dt * 0.24);
     this.heading = wrap(this.heading + inp.mx * 0.9 * dt); this.onSurface(dt);
     // Without the board under you, going under is the only defence.
     const d = inp.dive ? { t: DIVE.duckBest, kind: 'duck' as const, hold: 0, done: null } : null;

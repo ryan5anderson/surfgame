@@ -161,6 +161,8 @@ renderer.setAnimationLoop((now) => {
 (window as unknown as { __g: unknown }).__g = {
   get day() { return day; }, get game() { return day.game; }, get field() { return day.game.field; }, get session() { return day.session; }, get screen() { return screen; }, get bot() { return bot; }, get input() { return inp; },
   camera, renderer, post, controls, hud, go, newDay, shared, setBot: (o: { rides: number; diveWell?: boolean; reckless?: boolean } | null) => (bot = o ? new Autoplay(day.game, o) : null),
+  /** A bot that only advises: tests turn its advice into real key presses. */
+  advisor: (o: { rides: number; diveWell?: boolean; reckless?: boolean }) => new Autoplay(day.game, o),
   /** Runs the whole game for `sec` seconds, drawing nothing until draw(). */
   run(sec: number, until?: (g: Game) => boolean) { for (let t = 0; t < sec; t += STEP) { step(); present(STEP); if (until?.(day.game)) return true; } return false; },
   /** Sea only, for wave shots with a free camera. */

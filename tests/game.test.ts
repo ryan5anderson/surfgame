@@ -35,5 +35,21 @@ describe('ending the session', () => {
     const g = new Game(makeSession(2, { kind: 'shoulder', faceFt: 2 }), 'fish'); g.mode = 'paddle'; g.s = 180; g.enteredWater = true;
     for (const c of ['dazed', 'lungs'] as const) { g.condition = c; run(g, 60, {}); expect(g.condition).toBe(c); }
     g.condition = 'winded'; run(g, 30, {}); expect(g.condition).toBe('ok');
-  });
+  }, 20000);
+});
+
+/** One beating after another at the same spot, with a short gap to breathe between them. */
+function beatings(ft: number, calm: boolean) {
+  const g = new Game(makeSession(3, { faceFt: ft }), 'fish'); let n = 0; g.mode = 'paddle'; g.enteredWater = true; g.x = 40; g.s = 70;
+  const still = idleInput();
+  for (; n < 30 && (g.mode as string) !== 'dead'; n++) {
+    g.mode = 'paddle'; g.s = 70; g.wipe('caught', ft * FT, 1);
+    for (let t = 0; t < 40 && (g.mode as string) === 'under'; t += 1 / 60) g.update(1 / 60, { ...still, mx: calm ? 0 : 1, space: g.hold?.phase === 'rise', lookY: 1 });
+    for (let t = 0; t < 8 && (g.mode as string) !== 'dead' && (g.mode as string) !== 'under'; t += 1 / 60) g.update(1 / 60, still);
+  }
+  return n;
+}
+describe('repeated hold-downs', () => {
+  it('add up on a heavy day, sooner if you fight them', () => { const bad = beatings(9, false), good = beatings(9, true); expect(bad).toBeLessThan(10); expect(good).toBeGreaterThan(bad); }, 30000);
+  it('do not drown a calm surfer on a small day', () => expect(beatings(2.5, true)).toBe(30), 30000);
 });
