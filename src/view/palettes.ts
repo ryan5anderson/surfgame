@@ -50,7 +50,7 @@ export const PALETTES: Record<Look, Palette> = {
     glow: c(0xff8fa8, 1.25),
     foam: c(0xffe6de), foamShade: c(0x7a3ccc),
     sandDry: c(0xe08ab0), sandWet: c(0x6a2f98), sparkle: 0.8,
-    haze: c(0xf58a90), hazeDist: 1300,
+    haze: c(0xf58a90), hazeDist: 2300,
     bloom: 0.42, exposure: 1.0, saturation: 1.1, shadowTint: c(0x2a0a80),
   },
   day: {

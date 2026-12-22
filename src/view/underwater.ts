@@ -2,10 +2,10 @@ import { BackSide, BufferAttribute, BufferGeometry, Mesh, Points, ShaderMaterial
 import { damp } from '../game/rng';
 import type { SharedUniforms } from '../world/uniforms';
 
-const N = 420, BOX = 5;
+const N = 900, BOX = 5;
 /** What the world looks like with your head under: murk below, light above, foam when the wave has you, bubbles that know which way is up. */
 export class Underwater {
-  private dome: Mesh; private bubbles: Points; private mat: ShaderMaterial; private bmat: ShaderMaterial; private foam = 0; private bp = new Float32Array(N * 3); private bs = new Float32Array(N).map(() => 0.5 + Math.random());
+  private dome: Mesh; private bubbles: Points; private mat: ShaderMaterial; private bmat: ShaderMaterial; private foam = 0; private bp = new Float32Array(N * 3); private bs = new Float32Array(N).map(() => 0.22 + 1.5 * Math.pow(Math.random(), 2.6));
   constructor(shared: SharedUniforms, scene: Scene) {
     const u = shared.u;
     this.mat = new ShaderMaterial({
@@ -15,10 +15,10 @@ export class Underwater {
         varying vec3 vD; uniform float uTime,uFoam,uDepth; uniform sampler2D uNoise,uPuffs; uniform vec3 uDeep,uMid,uGlow,uSun,uFoamCol,uFoamShade;
         void main(){ vec3 d=normalize(vD);
           float up=smoothstep(-.75,1.,d.y), dim=exp(-uDepth*.22);
-          vec3 c=mix(uDeep*.35,uMid*.62,up*up)*(.35+.65*dim); c+=uGlow*pow(max(d.y,0.),2.2)*.75*dim;
+          vec3 c=mix(uDeep*.35,uMid*.62,up*up)*(.35+.65*dim); c+=uGlow*pow(max(d.y,0.),2.2)*.75*dim; { float zen=max(d.y,0.); c+=(uGlow*.9+uSun*.5+.12)*pow(zen,9.)*(.55+.45*dim); }
           vec2 p=d.xz/(abs(d.y)+.35);
           float ray=texture2D(uNoise,vec2(atan(d.x,d.z)*.8,.1)+vec2(uTime*.012,0.)).r*texture2D(uNoise,vec2(atan(d.x,d.z)*2.1,.6)-vec2(uTime*.02,0.)).r;
-          c+=(uGlow*.7+uSun*.25)*smoothstep(.20,.46,ray)*smoothstep(-.15,.85,d.y)*.85*dim;
+          c+=(uGlow*.7+uSun*.25)*smoothstep(.20,.46,ray)*smoothstep(-.25,.75,d.y)*1.5*(.35+.65*dim);
           c+=uGlow*.10*smoothstep(.5,.75,texture2D(uNoise,p*.16+uTime*.015).r)*dim;
           if(uFoam>.01){ vec3 q=d*1.6; vec2 a=vec2(uTime*.23,-uTime*.31);
             float n=texture2D(uPuffs,q.xy*.42+a).z*.5+texture2D(uPuffs,q.zy*.75-a*1.3).z*.32+texture2D(uPuffs,q.xz*1.6+a*2.).z*.18;

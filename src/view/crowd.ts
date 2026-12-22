@@ -11,7 +11,7 @@ export class Crowd {
     this.actors = lineup.surfers.map((s) => new Actor(shared, scene, s.style, s.board)); this.owed = lineup.surfers.map(() => 0);
   }
   /** Spray belongs to the fixed step, like the player's. */
-  spray(fx: Effects, dt: number) { for (const s of this.lineup.surfers) if (s.ride) fx.ride(s.ride, dt); }
+  spray(fx: Effects, dt: number) { for (const s of this.lineup.surfers) { if (s.ride) fx.ride(s.ride, dt); if (s.pose.name === 'splash' && s.pose.t > 0.36 && s.pose.t < 0.62) fx.fling(s, this.lineup.game, dt); } }
   update(dt: number, camX: number, camZ: number, show = true) {
     this.n++;
     this.lineup.surfers.forEach((s, i) => {

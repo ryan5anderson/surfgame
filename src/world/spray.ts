@@ -100,7 +100,10 @@ export class Spray {
             this.emit(X(), yc + 0.05, z, (R() - 0.5) * 0.5, (0.5 + R() * 1.1) * hs, c * 0.55 - R() * 1.5, 0.025 + R() * 0.04, 0.7, 0.5 + R() * 0.7);
             if (R() < 0.3) this.emit(X(), yc + 0.1, z - 0.2, (R() - 0.5) * 0.4, (0.4 + R() * 0.6) * hs, c * 0.35 - wind * 2, 0.35 + R() * 0.5 * hs, 0.10, 0.8 + R() * 0.9);
           }
-        if (b > 0.12 && b < 0.95) for (let n = chance(26 * near); n > 0; n--) { // drops off the lip's edge
+        if (b > 0.4 && b < 0.95) for (let n = chance(9 * b * near); n > 0; n--) { // soft mist that hides where the lip ends
+          barrelPt(0.34 + R() * 0.03, this.q, this.pt); this.emit(X(), this.pt[1] - 0.1 * H * R(), z + this.pt[0] + 0.1 * H * R(), (R() - 0.5) * 0.8, (0.1 + R() * 0.6) * hs, c * 0.98, (0.3 + R() * 0.4) * hs, 0.20 * b, 0.4 + R() * 0.5);
+        }
+        if (b > 0.12 && b < 0.95) for (let n = chance((26 + 40 * b) * near); n > 0; n--) { // drops off the lip's edge
           barrelPt(0.33 + R() * 0.03, this.q, this.pt);
           this.emit(X(), this.pt[1] + 0.04, z + this.pt[0], (R() - 0.5) * 1.1, (0.2 + R() * 1.3) * hs, c * 0.95 + R() * 0.8, 0.025 + R() * 0.06, 0.8, 0.35 + R() * 0.45);
         }

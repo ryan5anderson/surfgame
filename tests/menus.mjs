@@ -6,6 +6,14 @@ const say = async (n) => console.log(n.padEnd(22), await ev(() => `${__g.screen}
 const ok = (n, v) => console.log(v ? '  ok  ' : '  BAD ', n);
 await page.waitForTimeout(1200); await say('menu');
 await page.click('[data-b="long"]'); await page.waitForTimeout(400); ok('board switched', await ev(() => __g.game.spec.id === 'long'));
+// The switches: time of day changes in place, wave size builds a new sea, and the start can be out in the lineup.
+const pick = async (k, v, ms = 1500) => { await page.click(`.picks [data-k="${k}"][data-v="${v}"]`); await page.waitForTimeout(ms); };
+ok('no Another day button', await ev(() => !/another day/i.test(document.querySelector('#menu').innerText)));
+for (const l of ['night', 'sunrise', 'day']) { await pick('look', l); ok(`time: ${l}`, await ev((l) => __g.session.look === l && document.querySelector(`[data-v="${l}"]`).classList.contains('on'), l)); await page.screenshot({ path: `tests/shots/menu-${l}.png` }); }
+for (const n of [10, 2, 4]) { await pick('ft', n, 2500); ok(`size: ${n} ft`, await ev((n) => __g.session.faceFt === n && __g.session.look === 'day' && document.querySelector(`[data-k="ft"][data-v="${n}"]`).classList.contains('on'), n)); }
+await pick('ft', 6, 60); await pick('start', 'out', 60); await page.screenshot({ path: 'tests/shots/menu-out.png' }); await page.click('#menu .go'); await page.waitForTimeout(3000);
+ok('starts in the lineup, at the size just picked', await ev(() => __g.screen === 'play' && __g.game.mode === 'paddle' && __g.game.s > 60 && __g.session.faceFt === 6 && __g.controls.locked)); await page.screenshot({ path: 'tests/shots/menu-lineup.png' });
+await page.reload(); await page.waitForFunction(() => window.__g); await page.waitForTimeout(1000); await page.click('[data-b="long"]'); await pick('start', 'shore', 100);
 await page.click('#menu .go'); await page.waitForTimeout(900); await say('playing'); 
 const x0 = await ev(() => __g.game.s); await page.keyboard.down('w'); await page.waitForTimeout(1500); await page.keyboard.up('w'); ok('walks with W', await ev((a) => __g.game.s > a + 1, x0));
 const yaw0 = await ev(() => __g.day.rig.yaw); await page.mouse.move(700, 360); await page.mouse.move(860, 360, { steps: 6 }); await page.waitForTimeout(200); ok('mouse turns the camera', await ev((a) => Math.abs(__g.day.rig.yaw - a) > 0.05, yaw0));

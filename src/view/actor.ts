@@ -106,9 +106,11 @@ export class PlayerActor extends Actor {
     }
     void smooth; void this.popped;
     this.place(p, pose, dt, { ground, wet, spin: turn });
+    { const f = g.field, wading = g.mode === 'beach' && g.wadeDepth > 0.12, sp = wading ? f.surface(g.x, g.s) : null, want = sp && sp.b > 0.6 && sp.H > 0.2 ? 1 : 0; this.soak = damp(this.soak, want, want ? 9 : 2, dt);
+      const y = f.heightAt(g.x, g.s); this.fig.setFoam(y + 0.03, -g.s, clamp((f.heightAt(g.x, g.s - 0.3) - f.heightAt(g.x, g.s + 0.3)) / 0.6, -0.8, 0.8), wading ? this.soak : 0); }
     this.keepDry(g.mode === 'paddle' || (g.mode === 'ride' && g.ride?.status !== 'wipe'));
     this.wake.update(dt, g.ride, g.mode === 'ride' || g.mode === 'paddle' || g.mode === 'foam', pose.lean);
     return p;
   }
-  private deadT = 0;
+  private deadT = 0; private soak = 0;
 }

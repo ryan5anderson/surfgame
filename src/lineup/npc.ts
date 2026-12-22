@@ -317,6 +317,9 @@ export class Lineup {
   private start(c: Npc, name: Act) { c.act = { name, t: 0, done: false }; c.watch = 'player'; c.glanceFor = 4; c.body.go = false; }
   private acting(c: Npc, dt: number) {
     const a = c.act!; a.t += dt / ACT_TIME[a.name]; c.body.go = c.body.sprint = false; c.glance = this.lookAt(c, this.game.x, this.game.s);
+    if (a.name === 'shove' || a.name === 'punch') { // an arm's length away: close enough to land, never inside each other
+      const g = this.game, b = c.body, d = Math.max(0.05, this.dist(c)), v = clamp((1.02 - d) * 7, -2.4, 2.4) * dt; if (this.swimming && d < 2.3) { b.x += ((b.x - g.x) / d) * v; b.s += ((b.s - g.s) / d) * v; b.v = 0; }
+    }
     if (a.t > 0.46 && !a.done) {
       a.done = true;
       if (a.name === 'splash') this.game.events.push({ t: 'splash', power: 0.35 });

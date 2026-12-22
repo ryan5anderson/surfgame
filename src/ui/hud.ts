@@ -1,6 +1,6 @@
 import './hud.css';
 import { clamp } from '../game/rng';
-import type { Session } from '../game/session';
+import type { Look, Session } from '../game/session';
 import { judgeDive, type Game, type GameEvent, type HitCause, type RideRecord } from '../game/state';
 import { FT } from '../game/tuning';
 import { BOARDS, BOARD_IDS, type BoardId } from '../surfer/boards';
@@ -12,13 +12,16 @@ const WHY: Record<HitCause, string> = {
   late: 'Too late to your feet.', pearl: 'The nose dug in.', lip: 'The lip caught you.', closeout: 'The wave shut down.', wrongway: 'Wrong way. It was open on the other side.', slide: 'The fins let go.', foam: 'Caught in the whitewater.', collision: 'You ran into someone.', knocked: 'Knocked off your board.',
   early: 'You dived too early and floated back up into it.', missed: 'You dived too late.', caught: 'Caught by the wave.',
 };
-const LOOK = { night: 'Night', sunrise: 'Sunrise', day: 'Midday' };
-export const dayLine = (S: Session) => `${LOOK[S.look]}, ${S.faceFt < 2.5 ? '2' : Math.round(S.faceFt)} ft, ${S.wind > 0.35 ? 'offshore wind' : S.wind > -0.1 ? 'light wind' : 'onshore wind'}`;
+/** What the player picks on the menu besides the board. */
+export interface Choice { look: Look; ft: number; start: 'shore' | 'out' }
+const LOOKS: [Look, string][] = [['night', 'Night'], ['sunrise', 'Sunrise'], ['day', 'Day']], STARTS: [Choice['start'], string][] = [['shore', 'On the beach'], ['out', 'Out past the waves']];
+export const SIZES = [2, 3, 4, 6, 8, 10];
+const segments = (key: keyof Choice, label: string, items: [string | number, string][]) => `<div class="pick" role="group" aria-label="${label}"><span>${label}</span><div>${items.map(([v, t]) => `<button data-k="${key}" data-v="${v}">${t}</button>`).join('')}</div></div>`;
 const el = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector(s) as T;
 export interface Settings { quality: 'high' | 'low'; volume: number; music: number; sense: number }
 
 export class Hud {
-  onBoard: (b: BoardId) => void = () => {}; onStart = () => {}; onNewDay = () => {}; onAgain = () => {}; onResume = () => {}; onQuit = () => {}; onSettings: (s: Settings) => void = () => {};
+  onBoard: (b: BoardId) => void = () => {}; onStart = () => {}; onChoice: (c: Partial<Choice>) => void = () => {}; onAgain = () => {}; onResume = () => {}; onQuit = () => {}; onSettings: (s: Settings) => void = () => {};
   private hintNow = ''; private seen: Record<string, number> = {}; private sayT = 0; private rideT = 0; private why = ''; private whyT = 0; private best = 0;
   constructor(root: HTMLElement, private settings: Settings) {
     root.innerHTML = `<div id="ui"><div id="veil"></div>
@@ -27,14 +30,16 @@ export class Hud {
         <svg id="cue" class="fade" viewBox="-100 -100 200 200"><circle id="cuet" r="30" fill="none" stroke="#fff" stroke-width="3.5"/><circle id="cuer" r="80" fill="none" stroke="#fff" stroke-width="2.5"/><text id="cuek" y="7" text-anchor="middle" fill="#fff" font-size="21" font-weight="600">C</text></svg>
         <div id="tricks"></div><div id="ride" class="fade"><div class="n"></div><div class="t"></div></div><div id="tally" class="fade"></div>
         <div id="read" class="fade"><h2></h2><p></p><div id="chart"><span>Next waves</span><div id="sets"></div><span>75 s</span></div><div id="eta"></div><div id="turn"></div><div id="legend"><i style="color:var(--gold);margin-left:0"></i>Way out<i style="color:var(--mint)"></i>Take off, open face<i style="color:var(--rose)"></i>Shuts down</div></div></div>
-      <section id="menu" class="panel"><div class="col"><h1>Surf</h1><p class="day"></p><div class="boards"></div><p class="blurb"></p><div class="stats"></div><div class="row"><button class="go">Walk down</button><button class="alt">Another day</button></div></div></section>
+      <section id="menu" class="panel"><div class="col"><h1>Surf</h1><div class="boards"></div><p class="blurb"></p><div class="stats"></div><div class="picks"></div><div class="row"><button class="go"></button></div></div></section>
       <section id="end" class="panel"><div class="col"><h2></h2><p class="day"></p><ul id="log"></ul><div class="row"><button class="go">Back to the car</button></div></div></section>
       <section id="pause" class="panel"><div class="col"><h2>Paused</h2><label>Sound<input id="s-vol" type="range" min="0" max="1" step=".05"></label><label>Music<input id="s-mus" type="range" min="0" max="1" step=".05"></label><label>Mouse speed<input id="s-sen" type="range" min=".3" max="2.2" step=".05"></label><label>Detail<button id="s-q" class="alt"></button></label>
-        <div class="keys"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span><span>Walk, paddle, steer</span><span><kbd>Shift</kbd></span><span>Run, paddle hard</span><span><kbd>Space</kbd></span><span>Stand up, pump, swim up</span><span><kbd>C</kbd></span><span>Get under a wave, crouch</span><span><kbd>F</kbd></span><span>Read the water</span><span><kbd>Q</kbd><kbd>E</kbd></span><span>Look left and right</span><span><kbd>V</kbd></span><span>Change view</span></div>
+        <div class="keys"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span><span>Walk, paddle, steer</span><span><kbd>Shift</kbd></span><span>Run, paddle hard</span><span><kbd>Space</kbd></span><span>Stand up, pump, swim up</span><span><kbd>C</kbd></span><span>Get under a wave, crouch</span><span><kbd>F</kbd></span><span>Read the water</span><span><kbd>Q</kbd><kbd>E</kbd></span><span>Look left and right</span><span><kbd>V</kbd></span><span>Change view</span><span>Mouse</span><span>Look anywhere</span><span><kbd>R</kbd></span><span>View behind you again</span></div>
         <div class="row"><button class="go">Keep surfing</button><button class="alt" id="quit">Leave</button></div></div></section></div>`;
     el('.boards').innerHTML = BOARD_IDS.map((id) => `<button data-b="${id}">${BOARDS[id].name}<small>${BOARDS[id].fins}</small></button>`).join('');
+    el('.picks').innerHTML = segments('look', 'Time', LOOKS) + segments('ft', 'Wave size, ft', SIZES.map((n) => [n, String(n)])) + segments('start', 'Start', STARTS);
+    el('.picks').addEventListener('click', (e) => { const d = (e.target as HTMLElement).closest('button')?.dataset; if (d) this.onChoice({ [d.k!]: d.k === 'ft' ? +d.v! : d.v } as Partial<Choice>); });
     el('.boards').addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest('button')?.dataset.b as BoardId | undefined; if (b) this.onBoard(b); });
-    el('#menu .go').onclick = () => this.onStart(); el('#menu .alt').onclick = () => this.onNewDay(); el('#end .go').onclick = () => this.onAgain(); el('#pause .go').onclick = () => this.onResume(); el('#quit').onclick = () => this.onQuit();
+    el('#menu .go').onclick = () => this.onStart(); el('#end .go').onclick = () => this.onAgain(); el('#pause .go').onclick = () => this.onResume(); el('#quit').onclick = () => this.onQuit();
     const s = this.settings, vol = el<HTMLInputElement>('#s-vol'), mus = el<HTMLInputElement>('#s-mus'), sen = el<HTMLInputElement>('#s-sen'), q = el('#s-q');
     const show = () => { vol.value = String(s.volume); mus.value = String(s.music); sen.value = String(s.sense); q.textContent = s.quality === 'high' ? 'High' : 'Low'; }; show();
     const push = () => { s.volume = +vol.value; s.music = +mus.value; s.sense = +sen.value; show(); this.onSettings(s); };
@@ -43,10 +48,12 @@ export class Hud {
   }
 
   panel(p: 'menu' | 'end' | 'pause' | null) { for (const k of ['menu', 'end', 'pause']) el('#' + k).classList.toggle('on', k === p); el('#play').classList.toggle('on', !p); if (p) el<HTMLButtonElement>(`#${p} .go`).focus({ preventScroll: true }); }
-  veil(a: number) { el('#veil').style.opacity = String(a); }
+  veil(a: number, ms = 900) { const v = el('#veil'); v.style.transitionDuration = `${ms}ms`; v.style.opacity = String(a); }
 
-  menu(S: Session, id: BoardId) {
-    el('#menu .day').textContent = dayLine(S) + '.'; const b = BOARDS[id], [lo, hi] = b.sweet, ft = S.faceFt;
+  menu(S: Session, id: BoardId, start: Choice['start']) {
+    const near = SIZES.reduce((a, n) => (Math.abs(n - S.faceFt) < Math.abs(a - S.faceFt) ? n : a)), now: Record<string, string> = { look: S.look, ft: String(near), start };
+    document.querySelectorAll<HTMLElement>('.picks button').forEach((n) => { const on = now[n.dataset.k!] === n.dataset.v; n.classList.toggle('on', on); n.setAttribute('aria-pressed', String(on)); });
+    el('#menu .go').textContent = start === 'out' ? 'Start in the lineup' : 'Walk down'; const b = BOARDS[id], [lo, hi] = b.sweet, ft = S.faceFt;
     document.querySelectorAll<HTMLElement>('.boards button').forEach((n) => n.classList.toggle('on', n.dataset.b === id));
     el('#menu .blurb').textContent = b.blurb.replace(/^\S+\s/, '') + (ft > hi + 1 ? ' A handful in surf this big.' : ft < lo - 0.4 ? ' Too small a day for it.' : '');
     const st: [string, number][] = [['Paddling', (b.sprint - 2) / 0.8], ['Turning', (b.turn - 0.6) / 2.2], ['Hold when steep', (b.grip - 7) / 14], ['Getting under', b.dive === 'roll' ? 0.16 : b.diveWindow / 0.65], ['Catching waves', (0.56 - b.catchSlope) / 0.36]];
@@ -59,7 +66,7 @@ export class Hud {
     el('#end .day').textContent = dead ? g.deathNote : g.rides.length ? `Your best ${g.rides.length > 1 ? 'two waves' : 'wave'}, out of ${g.rides.length > 1 ? 20 : 10}. ${m} ${m === 1 ? 'minute' : 'minutes'} in the water.` : 'You made it back to the sand. That counts.';
     const line = (r: RideRecord) => `${r.dir === 'left' ? 'Left' : 'Right'}, ${Math.round(r.seconds)} s${r.tricks.length ? ', ' + summary(r.tricks) : ''}${r.end === 'kickout' ? ', kicked out clean' : r.end === 'bogged' ? '' : '. ' + WHY[r.end]}`;
     el('#log').innerHTML = dead ? '' : [...g.rides].sort((a, b) => b.score - a.score).map((r) => `<li><b>${r.score.toFixed(1)}</b><span>${line(r)}</span></li>`).join('');
-    el('#end .go').textContent = dead ? 'Another day' : 'Another session';
+    el('#end .go').textContent = dead ? 'Try again' : 'Another session';
   }
   reset() { this.best = 0; this.rideT = this.sayT = this.whyT = 0; el('#tricks').innerHTML = ''; el('#tally').classList.remove('on'); }
 

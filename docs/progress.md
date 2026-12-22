@@ -38,3 +38,9 @@ Still open: how it feels and sounds to a person. Everything was checked by tests
 - A wave's cross-section lives twice: `profile.ts` and `profile.glsl.ts`. Change both.
 - Boards rest on the water as drawn. Anything that moves the drawn surface belongs in `WaveField.upload`, not in the shader, or boards sink.
 - Address options for trying a certain day: `?look=night|sunrise|day&ft=6&kind=rip|shoulder|lull|heavy&seed=3&board=short|fish|fun|long`. Add `&alone` for an empty lineup.
+
+## Camera and menu
+
+- The mouse owns the view (`src/view/camera.ts`). `held` = the player has moved it, so it never turns by itself; `R` (`follow`) puts it back behind the surfer. The one automatic swing left is standing up on a wave (`settle`, 1.3 s). If the browser does not capture the mouse, holding a button and dragging works instead (`src/game/input.ts`).
+- The menu's switches (time, wave size, start) are `Choice` in `src/ui/hud.ts`, handled by `hud.onChoice` in `src/main.ts` and remembered in `surf.choice`.
+- Checks: `node tests/camera.mjs`, `node tests/camera.mjs lock`, `node tests/camera-ride.mjs`, `node tests/menus.mjs`.

@@ -135,11 +135,12 @@ void main(){
   float bore=sheet*smoothstep(.84-.6*ankle,1.0-.45*ankle,b)*smoothstep(-.80,-.05,u)*(1.-smoothstep(.57,.92,u));
   // The falling edge of the lip: torn into fingers, white on top, lit through from behind underneath.
   float lipOn=front*smoothstep(.06,.30,b)*(1.-smoothstep(.90,1.05,b));
-  float dm=u<.36?(.36-u)*3.6:(u-.36)*5.6; // rough distance to the edge, in wave heights
+  float dm=u<.36?(.36-u)*3.6:(u-.36)*3.9; // rough distance to the edge, in wave heights
   float teeth=texture2D(uNoise,vec2(x*.085,dm*.16-uTime*.10)).g*.62+texture2D(uNoise,vec2(x*.24+.3,dm*.42-uTime*.22)).g*.38;
   float torn=lipOn*smoothstep(.42,.72,b)*max(0.,teeth-.47)*.75; // only once the lip hangs free of the face
-  if(torn>.0&&dm<torn) discard;
-  float tip=lipOn*step(u,.362)*(1.-smoothstep(.02,.16+.75*b*teeth,dm-torn));
+  if(u>.36) torn*=1.3; // the underside tears back a little further, so it never shows past the foam
+  float rip1=1.; if(torn>.0){ float fw=max(fwidth(dm)*1.4,.012); rip1=smoothstep(torn-fw,torn+fw,dm); if(rip1<.04) discard; }
+  float tip=lipOn*(u<.362?1.-smoothstep(.04,.24+.85*b*teeth,dm-torn):1.-smoothstep(.02,.14+.22*teeth,dm-torn));
   float under2=lipOn*smoothstep(.358,.364,u)*(1.-smoothstep(.05,.62,dm));
   float feather=sheet*smoothstep(.86,1.,st)*(1.-smoothstep(1.,1.1,b))*(1.-smoothstep(.02,.13,abs(u-.03)))*.55;
   col=mix(col,uGlow*(.34+.5*st2)*(.5+.5*back)+uFoamCol*.10,under2*.8*(1.-.6*smoothstep(.0,.25,.25-dm)));
@@ -156,14 +157,14 @@ void main(){
   vec2 pf=mix(p*.16,vec2(x*.16,(sheet>.5&&u>0.?vFace.y*.17-uTime*.20:s*.16)),wallK);
   vec3 pu1=texture2D(uPuffs,pf).xyz, pu2=texture2D(uPuffs,pf*2.7+.37).xyz, pu3=texture2D(uPuffs,pf*7.3+.11).xyz;
   float lay=(1.-wallK*smoothstep(-.02,.22,u))*smoothstep(.10,.6,cover)*(1.-.8*max(tip,min(1.,feather*2.))); // the churned water left behind the crest, seen from the drone
-  vec2 bump=(pu1.xy*2.-1.)*1.0+(pu2.xy*2.-1.)*.7+(pu3.xy*2.-1.)*.55*near2;
+  vec2 bump=(pu1.xy*2.-1.)*1.15+(pu2.xy*2.-1.)*.6+(pu3.xy*2.-1.)*.22*near2;
   float ph=pu1.z*.50+pu2.z*.32+pu3.z*.18; float big=texture2D(uPuffs,vec2(x*.043,pf.y*.33)).z;
   vec3 fn=normalize(N+(T*bump.x+B*bump.y)*mix(.8,1.7,max(bore,lay)));
   float fl=clamp(dot(fn,normalize(uSunDir+vec3(0.,.55,0.)))*.66+.20,0.,1.);
   float ao=mix(.9,.45+.55*smoothstep(-.1,.7,hf),bore)*mix(1.,smoothstep(.02,.5,ph),.55)*mix(1.,.72+.42*big,bore); ao=max(ao,.55*tip);
   float lum=clamp(fl*.95+ph*.25,0.,1.)*ao;
   float roll=texture2D(uPuffs,vec2(x*.05,s*.075)).z; // broad billows
-  float lumL=.27+(ph-.5)*.95+(fl-.72)*1.1+(roll-.5)*.75+(lace-.5)*.45+.16*smoothstep(.6,1.05,hf);
+  float soft1=pu1.z*.62+pu2.z*.30+pu3.z*.08; float lumL=.34+(soft1-.5)*1.25+(fl-.72)*.75+(roll-.5)*.8+(lace-.5)*.12+.16*smoothstep(.6,1.05,hf);
   // The wall of whitewater facing the beach: stacked, tumbling billows, each with its own lit top and deep underside.
   float wk=wallK*smoothstep(.0,.15,u);
   vec2 q1=vec2(x*.105+texture2D(uNoise,vec2(x*.02,uTime*.03)).r*.35,u*1.15-uTime*.17), q2=vec2(x*.26+.4,u*2.7-uTime*.29), q3=vec2(x*.7+.1,u*6.5-uTime*.5);
@@ -180,14 +181,14 @@ void main(){
 
   if(under){ // looking up at the surface from below
     float win=smoothstep(.55,.85,abs(dot(V,N)));
-    col=mix(uMid*.55+uGlow*.12,skyBase(vec3(V.x*-.4,1.,V.z*-.4))*.7+uGlow*.5+uSun*.12,win)+foam*fa*.25;
+    col=mix(uMid*.55+uGlow*.12,skyBase(vec3(V.x*-.4,1.,V.z*-.4))*.7+uGlow*.7+uSun*.35,win)+(uGlow*.22+foam*.14)*fa; { float zen=abs(V.y); col+=(uGlow*.55+uSun*.45+.18)*(pow(zen,14.)*1.1+pow(zen,60.)*.9)*(1.-.35*fa)*(.75+.5*swirl); } // the light to swim for
   }
   col=applyHaze(col,vW);
   float alpha=smoothstep(.0,.16,depth+fa*.05); alpha=max(alpha*mix(.72,1.,smoothstep(.1,1.1,depth)),fa*smoothstep(-.02,.04,depth));
   // Clear water around the player, so a body under the surface reads as a body.
   vec3 bd=vW-uBody.xyz; alpha*=1.-uBody.w*exp(-dot(bd.xz,bd.xz)*.42)*(1.-fa)*(1.-fres*.7);
-  if(alpha<.01) discard;
-  gl_FragColor=vec4(col,under?1.:alpha);
+  alpha*=rip1; if(alpha<.01) discard;
+  gl_FragColor=vec4(col,under?exp(-dist*dist*.018):alpha);
 }
 `;
 

@@ -59,5 +59,7 @@ export interface Figure {
   setWet(w: number): void; // 0 dry .. 1 dripping: darker, glossier
   /** Points the shadow at a ground plane, or hides it over water. */
   setGround(y: number | null, z: number, slope: number): void;
+  /** White water standing round the legs: its height at z, its slope, and how foamy it is (0..1). */
+  setFoam(y: number, z: number, slope: number, amount: number): void;
   dispose(): void;
 }

@@ -9,7 +9,7 @@ import { Lineup } from './lineup/npc';
 import { PLAYER_STYLE } from './surfer/body';
 import { BOARD_IDS, type BoardId } from './surfer/boards';
 import { wrap } from './surfer/ride';
-import { Hud, type Settings } from './ui/hud';
+import { Hud, type Choice, type Settings } from './ui/hud';
 import { PlayerActor } from './view/actor';
 import { CameraRig } from './view/camera';
 import { Crowd } from './view/crowd';
@@ -61,12 +61,14 @@ if (!BOARD_IDS.includes(board)) board = 'fish';
 
 function nextSession(): Session {
   const done = read('surf.last').days ?? 0, seed = query.has('seed') ? +query.get('seed')! : 1 + Math.floor(Math.random() * 1e6);
-  // The first days are small and have an easy way out, so there is room to learn.
-  const gentle = !query.has('seed') && done < 2;
-  return makeSession(seed, { look: (query.get('look') as Look) ?? (done === 0 && gentle ? 'night' : undefined), kind: (query.get('kind') as DayKind) ?? (gentle ? (done === 0 ? 'rip' : 'shoulder') : undefined), faceFt: query.has('ft') ? +query.get('ft')! : gentle ? 2.6 + done * 0.6 : undefined });
+  // The first days have an easy way out, so there is room to learn. Big surf comes with short lulls.
+  const big = (choice.ft ?? 0) >= 7, first: DayKind | undefined = !query.has('seed') && done < 2 ? (done === 0 ? 'rip' : 'shoulder') : undefined;
+  return makeSession(seed, { look: choice.look, faceFt: choice.ft, kind: (query.get('kind') as DayKind) ?? (big ? 'heavy' : first) });
 }
+/** Time of day, wave size and where to start. A test page with a seed leaves what it does not name to that seed. */
+const choice: Partial<Choice> = { ...(query.has('seed') ? {} : { look: 'night', ft: 3, start: 'shore', ...read('surf.choice') }), ...(query.has('look') ? { look: query.get('look') as Look } : {}), ...(query.has('ft') ? { ft: +query.get('ft')! } : {}) };
 function newDay(s = nextSession()) { day?.dispose(); day = new Day(s, board); bot = null; if (sound) sound.setGame(day.game); else { sound = new Sound(day.game); sound.setVolume(settings.volume, settings.music); } hud.reset(); placeForMenu(); warm(); }
-function placeForMenu() { const g = day.game; g.x = 2; g.s = -30; g.heading = 0; g.y = day.beach.heightAt(g.x, g.z); day.rig.reset(0); hud.menu(day.session, board); }
+function placeForMenu() { const g = day.game; g.x = 2; g.s = -30; g.heading = 0; g.y = day.beach.heightAt(g.x, g.z); day.rig.reset(0); hud.menu(day.session, board, choice.start ?? 'shore'); }
 /** Lets foam and spray build up so the sea never starts empty. */
 function warm() { for (let i = 0; i < 90; i++) { day.game.field.step(1 / 20); shared.u.uTime.value = day.game.field.time; day.ocean.update(renderer, 1 / 20, day.game.x); } }
 
@@ -74,18 +76,32 @@ function go(s: Screen) {
   screen = s; sound?.pause(s === 'pause'); hud.panel(s === 'play' ? null : s);
   if (s === 'play') { controls.clearHits(); if (!manual) controls.lock(); } else controls.unlock();
 }
-hud.onBoard = (b) => { board = b; day.setBoard(b); save('surf.last', { ...read('surf.last'), board }); hud.menu(day.session, b); };
-hud.onNewDay = () => curtain(() => newDay());
-hud.onStart = () => { go('play'); };
+hud.onBoard = (b) => { board = b; day.setBoard(b); save('surf.last', { ...read('surf.last'), board }); hud.menu(day.session, b, choice.start ?? 'shore'); };
+let stale = false; const rebuild = () => { if (stale) { stale = false; newDay(); } };
+hud.onChoice = (c) => {
+  Object.assign(choice, c); save('surf.choice', choice); const S = day.session, start = choice.start ?? 'shore';
+  if (c.look) { S.look = c.look; shared.setPalette(PALETTES[c.look]); post.setPalette(PALETTES[c.look]); sound?.setGame(day.game); } // same waves, different light
+  if (c.ft && c.ft !== S.faceFt) { stale = true; curtain(rebuild, 350); } // the sea has to be built again
+  hud.menu(c.ft ? { ...S, faceFt: c.ft } : S, board, start);
+};
+hud.onStart = () => { if (choice.start === 'out') { if (!manual) controls.lock(); curtain(() => { rebuild(); placeOut(); go('play'); }, 500); } else { rebuild(); go('play'); } };
+/** Skips the walk and the paddle: on the board at the back of the lineup, facing out to sea. */
+function placeOut() {
+  const g = day.game, L = day.lineup, p = L.spots[L.surfers.length] ?? L.spots.at(-1)!;
+  g.mode = 'paddle'; g.enteredWater = true; g.x = p.x; g.s = p.s + 3; g.heading = 0; g.v = 0; g.y = g.field.heightAt(g.x, g.s); g.insight = Math.max(g.insight, 0.4); day.rig.reset(0);
+}
 hud.onResume = () => go('play');
 hud.onQuit = () => curtain(() => { newDay(); go('menu'); });
 hud.onAgain = () => curtain(() => { newDay(); go('menu'); });
 hud.onSettings = (s) => { save('surf.settings', s); applyQuality(); sound?.setVolume(s.volume, s.music); };
-function curtain(f: () => void) { hud.veil(1); setTimeout(() => { f(); hud.veil(0); }, manual ? 0 : 900); }
+let drawn: ReturnType<typeof setTimeout> | undefined;
+/** Fades out, changes the scene, fades back. A second call replaces the first. */
+function curtain(f: () => void, ms = 900) { hud.veil(1, ms); clearTimeout(drawn); drawn = setTimeout(() => { f(); hud.veil(0); }, manual ? 0 : ms); }
 document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && screen === 'play' && !manual && !bot) go('pause'); });
 renderer.domElement.addEventListener('click', () => { if (screen === 'play') controls.lock(); });
 controls.onKey = (k) => {
   if (k === 'KeyV' && screen === 'play') day.rig.first = !day.rig.first;
+  if (k === 'KeyR' && screen === 'play') day.rig.follow(day.game.heading);
   if (k === 'Escape' && screen === 'play' && !document.pointerLockElement) go('pause');
   if (screen === 'menu' && (k === 'ArrowDown' || k === 'ArrowUp')) hud.onBoard(BOARD_IDS[(BOARD_IDS.indexOf(board) + (k === 'ArrowDown' ? 1 : 3)) % 4]);
 };
@@ -108,7 +124,7 @@ function step() {
   else {
     inp = bot ? bot.step(STEP) : controls.read(day.rig.yaw, day.rig.lookY);
     g.update(STEP, inp); day.lineup.update(STEP); bot?.after();
-    if (g.ride) day.fx.ride(g.ride, STEP);
+    if (g.ride) day.fx.ride(g.ride, STEP); day.fx.wade(g, STEP);
     day.crowd.spray(day.fx, STEP);
     for (const e of g.drain()) {
       day.fx.event(e, g); hud.event(e, g); sound?.event(e);
@@ -134,7 +150,7 @@ function present(dt: number) {
     if (camera.fov !== 46) { camera.fov = 46; camera.updateProjectionMatrix(); }
   } else {
     controls.dx *= settings.sense; controls.dy *= settings.sense;
-    const look = -wrap(rig.yaw + (inp.lookRight ? 1.2 : 0) - (inp.lookLeft ? 1.2 : 0) - g.heading), focusing = inp.focus && screen === 'play';
+    const turned = -wrap(rig.yaw + (inp.lookRight ? 1.2 : 0) - (inp.lookLeft ? 1.2 : 0) - g.heading), look = turned * clamp((Math.PI - Math.abs(turned)) / 1.1) /* seen from the front, the surfer looks ahead */, focusing = inp.focus && screen === 'play';
     day.actor.fig.setFirstPerson(rig.first && g.mode !== 'under' && g.mode !== 'dead');
     day.actor.update(g, dt, g.mode === 'ride' ? look * 0.6 + g.ride!.turn * -0.5 : look, inp, Math.asin(clamp(rig.lookY, -1, 1)));
     rig.update(dt, g, controls, { ...inp, focus: focusing }, day.actor.fig);

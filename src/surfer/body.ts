@@ -412,8 +412,8 @@ const SURFACE = /* glsl */ `
     if(vColor.g>.9){
       vec2 e=vec2(abs(q.x)-.037,q.y-1.674); float front=smoothstep(.07,.1,q.z);
       base=mix(base,uSkin*vec3(1.12,.82,.78),front*.6*smoothstep(.045,.0,length(vec2(abs(q.x)-.05,q.y-1.632))));
-      float white=smoothstep(.0205,.0185,length(e*vec2(1.,1.5)))*front; float iris=smoothstep(.0105,.0092,length(e-vec2(-.002,.0005)))*front;
-      base=mix(base,vec3(.93,.94,1.),white); base=mix(base,vec3(.03,.03,.12),iris*white); base+=vec3(1.)*smoothstep(.0036,.0024,length(e-vec2(-.005,.0045)))*front*white;
+      float white=smoothstep(.0205,.0185,length(e*vec2(1.,1.62)))*front; float iris=smoothstep(.0138,.0124,length(e-vec2(-.002,.0005)))*front;
+      base=mix(base,vec3(.86,.88,.97)*smoothstep(-.016,.004,-e.y+.006),white); base=mix(base,vec3(.03,.03,.12),iris*white); base+=vec3(1.)*smoothstep(.0036,.0024,length(e-vec2(-.005,.0045)))*front*white;
       float lid=smoothstep(.0052,.0036,abs(e.y-.0125+e.x*e.x*20.))*smoothstep(.026,.021,abs(e.x))*front; base=mix(base,deep*.35,lid*.9);
       float brow=smoothstep(.0068,.005,abs(e.y-.0315+e.x*e.x*13.+e.x*.12))*smoothstep(.03,.022,abs(e.x))*front; base=mix(base,uHair,brow*.92);
       float mouth=smoothstep(.0034,.002,abs(q.y-1.6065-q.x*q.x*7.))*smoothstep(.029,.022,abs(q.x))*front; base=mix(base,deep*.5,mouth*.85);
@@ -451,6 +451,9 @@ const SURFACE = /* glsl */ `
 `;
 /** Keeps the figure's own colour alive under blue moonlight: soft light from above plus glow through thin edges. */
 const AFTER = /* glsl */ `
+  float soak=0.; if(uSoak.w>.01){ // legs vanish into foam instead of being cut off by it
+    float h=vW.y-uSoak.x-(vW.z-uSoak.y)*uSoak.z, n=texture2D(uNoise,vec2(vW.x+vW.z,vW.y*1.3-uTime*.25)*1.3).g*.6+texture2D(uNoise,vec2(vW.x-vW.z,vW.y)*3.1).b*.4;
+    if((h<-.06||vL.y<.34)&&uSoak.w>.5) discard; soak=smoothstep(.17,.03,h+(n-.45)*.20)*uSoak.w; }
   float up=N.y*.5+.5; float facing=max(dot(N,V),0.);
   col+=base*own*uSelf*(.12+1.0*up*up)*(.6+.4*facing)*mix(.55,1.,ao);
   col*=mix(vec3(.42,.34,.62),vec3(1.),smoothstep(0.,.75,ao));
@@ -459,6 +462,7 @@ const AFTER = /* glsl */ `
   // Cloth holds its hue in strong light, and nothing on the figure blows out: its edges have to stay readable.
   const vec3 LW=vec3(.3,.55,.15); vec3 hue=base*dot(col,LW)/max(dot(base,LW),.04); hue/=max(1.,max(hue.r,max(hue.g,hue.b))); col=mix(col,hue,own*uHold);
   float mc=max(col.r,max(col.g,col.b)); if(mc>.6) col*=(.6+.42*(1.-exp(-(mc-.6)/.5)))/mc;
+  col=mix(col,mix(uAmbient*.45+uSun*.25+.30,vec3(.86,.93,1.),.55)*(.80+.2*N.y),soak);
 `;
 
 /**
@@ -505,7 +509,7 @@ export function makeFigure(shared: SharedUniforms, style: FigureStyle): Figure {
   const mat = litMaterial(shared, {
     vertexColors: true, rim: 0.5, wrap: 0.55, surface: SURFACE, after: AFTER,
     vertex: PRESS,
-    uniforms: { uTop: col(style.top), uTrim: col(style.topTrim), uShorts: col(style.shorts), uSkin: col(style.skin), uHair: col(style.hair), uHat: col(style.hat ?? style.hair), uSelf: { value: 0.3 + 0.32 * hot }, uHold: { value: 0.5 * hot }, uFlap: { value: 0 }, uB0: { value: new Vector4() }, uB1: { value: new Vector4() }, uB2: { value: new Vector4() }, uBLen: { value: 1 }, uBTab: { value: boardShape(shared, 'short').tab } },
+    uniforms: { uTop: col(style.top), uTrim: col(style.topTrim), uShorts: col(style.shorts), uSkin: col(style.skin), uHair: col(style.hair), uHat: col(style.hat ?? style.hair), uSelf: { value: 0.3 + 0.32 * hot }, uHold: { value: 0.5 * hot }, uSoak: { value: new Vector4() }, uFlap: { value: 0 }, uB0: { value: new Vector4() }, uB1: { value: new Vector4() }, uB2: { value: new Vector4() }, uBLen: { value: 1 }, uBTab: { value: boardShape(shared, 'short').tab } },
   });
   const shMat = shadowMaterial(shared), id = new Matrix4();
   const add = (g: BufferGeometry, m: ShaderMaterial, order: number) => { const s = new SkinnedMesh(g, m); s.bind(skeleton, id); s.frustumCulled = false; s.renderOrder = order; root.add(s); return s; };
@@ -526,11 +530,12 @@ export function makeFigure(shared: SharedUniforms, style: FigureStyle): Figure {
       eyes.position.copy(poser.eyePos); eyes.quaternion.copy(poser.eyeRot);
       mat.uniforms.uFlap.value = poser.flap;
       const e = inv4.compose(poser.boardPos, poser.boardRot, one).invert().elements; for (let k = 0; k < 3; k++) (mat.uniforms[`uB${k}`].value as Vector4).set(e[k], e[k + 4], e[k + 8], e[k + 12]);
-      leash.mesh.visible = poser.leash > 0.01;
+      leash.mesh.visible = poser.leash > 0.01 && !leash.mesh.userData.off;
       if (leash.mesh.visible) { a.copy(poser.ankleAt).multiplyScalar(size); b.copy(poser.tailAt).applyQuaternion(poser.boardRot).add(poser.boardPos); leash.update(a, b, poser.leash, poser.time); }
     },
     setFirstPerson(on) { headMesh.visible = !on; },
     setWet(w) { mat.uniforms.uWet.value = clamp(w) * 0.75; },
+    setFoam(y, z, slope, amount) { (mat.uniforms.uSoak.value as Vector4).set(y, z, slope, amount); leash.mesh.userData.off = amount > 0.5; },
     setGround(y, z, slope) { showShadow(y !== null); if (y !== null) { shMat.uniforms.uGround.value = y; shMat.uniforms.uZ0.value = z; shMat.uniforms.uSlope.value = slope; } },
     dispose() { root.removeFromParent(); mat.dispose(); shMat.dispose(); skeleton.dispose(); leash.dispose(); },
   };

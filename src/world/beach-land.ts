@@ -86,7 +86,7 @@ void main(){
   float trees=smoothstep(.50,.62,texture2D(uNoise,P.xz*.034).r*.55+texture2D(uNoise,P.xz*.11).b*.45)*g*day;
   col=mix(col,vec3(.004,.10,.075)*(.55+.9*key),trees*.72);
   col=mix(col,vec3(.30,.40,.05),g*day*smoothstep(.55,.95,key)*smoothstep(.45,.8,ridge+(n2.a-.5)*.3)*.42);
-  col*=mix(1.,.42+.72*key,g*day);
+  col*=mix(1.,.72+.50*key,g*day); col+=g*day*vec3(.0,.05,.045)*(1.-key);
   col*=mix(mix(.55,.36,day),1.12,smoothstep(.15,.75,ridge)); // creases stay dark
   // Coloured edge light.
   float fr=pow(1.-max(dot(n,V),0.),3.);
