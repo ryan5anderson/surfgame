@@ -1,17 +1,40 @@
 # Progress
 
 - [x] Step 0: project, git, screenshot tools, art direction, shared interfaces
-- [~] Step 1: waves and ocean. Wave model tested; three looks render; awaiting fresh-eyes review
-- [ ] Step 2: beach and surfer
-- [ ] Step 3: paddle out
-- [ ] Step 4: catch and ride
-- [ ] Step 5: lineup
-- [ ] Step 6: finish
+- [x] Step 1: waves and ocean
+- [x] Step 2: beach and surfer
+- [x] Step 3: paddle out, focus mode, hold-downs, drowning, going in
+- [x] Step 4: catch and ride, four boards
+- [x] Step 5: other surfers, turn order, tension, punches
+- [x] Step 6: three looks, sound, menus, quality setting, performance
 
-## Notes
+Still open: how it feels and sounds to a person. Everything was checked by tests, bots, real key presses and pictures; nobody has listened to the sound yet.
 
-- `node tests/shot-waves.mjs "look=night&ft=6&kind=shoulder&seed=3" prefix` shoots a breaking wave from six angles
-- `node tests/shot-lab.mjs NAME look prefix '[...]'` shoots a lab page
-- `node tests/run.mjs file.ts` runs a TypeScript file without a browser
-- Wave shape lives twice: `profile.ts` and `profile.glsl.ts`. Change both
-- Day look is overexposed near shore; to be tuned in step 6
+## Where to change things
+
+| What | Where |
+|---|---|
+| Feel: paddling, dives, breath, riding | `src/game/tuning.ts` |
+| Boards | `src/surfer/boards.ts` |
+| Lineup manners and tempers | `RULES` in `src/lineup/npc-standing.ts` |
+| Sound levels | `src/audio/tuning.ts` |
+| Colours of night, sunrise, day | `src/view/palettes.ts` |
+
+## Checks
+
+| Command | What it does |
+|---|---|
+| `npm test` | All rules, waves, boards, lineup, whole sessions (about 45 s) |
+| `bash tests/frozen.sh`, then `npx vite preview --outDir node_modules/.frozen --port 5180` | A fixed build for the browser checks below. Set `BASE=http://localhost:5180` |
+| `node tests/keys.mjs "seed=1&kind=rip&ft=3&board=fish" name [drown]` | A whole session with real key presses |
+| `node tests/menus.mjs` | Menus, pause, settings, memory over several days |
+| `node tests/fps.mjs`, `node tests/fps-ride.mjs` | Frame rate in a visible window. Run alone |
+| `node tests/tour.mjs "look=night&seed=7&ft=5&board=short" prefix` | A picture of every stage |
+| `node tests/ridelook.mjs "look=day&seed=5&ft=4&board=long" prefix` | Close pictures of a ride |
+| `node tests/audio-check.mjs [states or events]` | Measures the sound. Needs Python with numpy and scipy |
+
+## Worth knowing
+
+- A wave's cross-section lives twice: `profile.ts` and `profile.glsl.ts`. Change both.
+- Boards rest on the water as drawn. Anything that moves the drawn surface belongs in `WaveField.upload`, not in the shader, or boards sink.
+- Address options for trying a certain day: `?look=night|sunrise|day&ft=6&kind=rip|shoulder|lull|heavy&seed=3&board=short|fish|fun|long`. Add `&alone` for an empty lineup.
