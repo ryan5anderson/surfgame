@@ -27,10 +27,10 @@ export function makeSky(shared: SharedUniforms): Mesh {
         float az=atan(d.x,-d.z);
         float el=d.y;
         if(el>-.02&&el<.3){
-          vec2 q=vec2(az*1.27,el*5.5);
-          float n=texture2D(uNoise,q*vec2(.62,.42)+vec2(uTime*.0006,0.)).a*.62+texture2D(uNoise,q*vec2(2.1,1.3)+vec2(uTime*.001,.3)).r*.38;
+          vec2 q=vec2(az/6.2831853,el*5.5); // whole repeats around the sky, so clouds have no seam behind you
+          float n=textureLod(uNoise,q*vec2(5.,.42)+vec2(uTime*.0006,0.),0.).a*.62+textureLod(uNoise,q*vec2(17.,1.3)+vec2(uTime*.001,.3),0.).r*.38;
           float cover=smoothstep(.5,.72,n+.09-abs(el-.045)*2.6);
-          float lit=smoothstep(.0,.16,n-texture2D(uNoise,(q+vec2(.02*sign(uSunDir.x),.12))*vec2(.62,.42)).a*.8);
+          float lit=smoothstep(.0,.16,n-textureLod(uNoise,(q+vec2(.0025*sign(uSunDir.x),.12))*vec2(5.,.42),0.).a*.8);
           float toSun=pow(max(dot(d,uSunDir),0.),3.);
           vec3 cc=mix(uCloud,uCloudLit,clamp(lit*.55+toSun*.55,0.,1.));
           c=mix(c,cc,cover*.62*smoothstep(-.005,.03,el));

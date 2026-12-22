@@ -39,7 +39,7 @@ export function barrelPt(u: number, w: Slice, out: [number, number]): [number, n
   const { H, st, hol } = w;
   const b = clamp(w.b);
   const yc = crestY(H), yt = troughY(H, st);
-  const tx = H * (0.12 + (0.55 + 0.75 * hol) * b);
+  const tx = H * (0.05 + (0.6 + 0.75 * hol) * Math.pow(b, 1.3));
   const ty = yc - (yc - yt) * b * b;
   if (u < LIP_U) {
     const q = u / LIP_U;
@@ -48,7 +48,7 @@ export function barrelPt(u: number, w: Slice, out: [number, number]): [number, n
     return out;
   }
   const L = frontLen(H, st);
-  const th = H * (0.1 + 0.05 * (1 - b));
+  const th = H * (0.13 + 0.05 * (1 - b));
   const px = [tx, tx * 0.62, tx * 0.16 + 0.02 * H, H * (-0.02 - 0.13 * hol * b), H * (0.26 + 0.1 * b), H * 1.15 + 0.3, L];
   const py = [ty, yc - (yc - ty) * 0.38 - th, yc - th * 1.5, lerp(yc, yt, 0.5), yt + 0.13 * H, yt * 0.95, 0];
   const v = ((u - LIP_U) / (1 - LIP_U)) * 6;
@@ -63,7 +63,7 @@ export function barrelPt(u: number, w: Slice, out: [number, number]): [number, n
 export function borePt(u: number, w: Slice, out: [number, number]): [number, number] {
   const { H, st } = w;
   const L = frontLen(H, st);
-  const R = H * 1.05 + 0.25;
+  const R = H * 1.2 + 0.25;
   if (u < 0.6) {
     const a = (u / 0.6) * Math.PI * 0.5;
     out[0] = R * Math.pow(Math.sin(a), 0.8);
@@ -81,7 +81,7 @@ export function frontPt(u: number, w: Slice, out: [number, number]): [number, nu
   const L = frontLen(w.H, w.st);
   const xi = L * (0.35 * u + 0.65 * u * u);
   let x = xi, y = plainY(xi, w);
-  const k1 = smooth(0, 0.3, w.b), k2 = smooth(1.0, 1.45, w.b);
+  const k1 = smooth(0, 0.5, w.b), k2 = smooth(0.93, 1.3, w.b);
   if (k1 > 0) {
     barrelPt(u, w, A);
     x = lerp(x, A[0], k1);

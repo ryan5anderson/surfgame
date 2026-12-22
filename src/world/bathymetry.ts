@@ -8,7 +8,7 @@ export const DX = 1; // metres per slice
 /** Depth of a plain beach with no bars, at distance s offshore. */
 export function baseDepth(s: number): number {
   if (s <= 0) return s * 0.055; // beach face, negative = dry sand
-  return 0.42 * (1 - Math.exp(-s / 9)) + 0.5 * Math.pow(s / 70, 2.35);
+  return 0.42 * (1 - Math.exp(-s / 9)) + 0.62 * Math.pow(s / 70, 2.35);
 }
 
 /** The seabed. Bars shift the whole depth profile seaward or shoreward, so breaking follows from depth alone. */
