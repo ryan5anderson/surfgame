@@ -30,7 +30,7 @@ const GRADE = {
       c+=uShadow*.05*(1.-smoothstep(0.,.22,l));
       vec2 q=vUv-.5; float v=dot(q,q);
       c*=1.-v*.55;
-      c=mix(c,c*vec3(.55,.7,1.1),uFocus*smoothstep(.05,.42,v));
+      c*=1.-.24*uFocus; c=mix(c,c*vec3(.55,.7,1.1),uFocus*smoothstep(.05,.42,v));
       float tun=smoothstep(.75-uTunnel*.62,.95-uTunnel*.55,length(q*vec2(1.15,1.))*1.5); c*=1.-tun*min(1.,uTunnel*1.4);
       c*=1.-uFade;
       c=pow(clamp(c,0.,1.),vec3(1./2.2));

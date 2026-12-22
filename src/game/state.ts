@@ -146,7 +146,7 @@ export class Game {
     this.stamina = Math.min(1, this.stamina + dt * (inp.sprint && this.v > 3 ? -0.02 : 0.045));
     if (depth > 0.1) this.enteredWater = true;
     // Whitewater knocks you about in the shallows.
-    for (const h of this.contacts()) if (h.H > 0.2) { this.push = Math.max(this.push, h.H * 3.2 * wade); this.say({ t: 'hit', H: h.H * 0.6 }); }
+    for (const h of this.contacts()) if (h.H > 0.2 && wade > 0.12) { this.push = Math.max(this.push, h.H * 3.2 * wade); this.say({ t: 'hit', H: h.H * 0.6 }); }
 
     if (this.s < -1.5 && (this.condition === 'dazed' || this.condition === 'lungs')) { this.mode = 'rest'; this.restT = 0; return; }
     if ((depth > WALK.floatDepth && this.s > 8) || (inp.spaceHit && depth > 0.32)) {

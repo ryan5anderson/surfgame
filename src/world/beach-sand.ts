@@ -160,7 +160,10 @@ void main(){
   float mir=film*(.34+.66*fr)*(1.-sea)*mix(1.,.72,dayK);
   float gl=max(dot(R,uSunDir),0.);
   col=mix(col,skyBase(R)*mix(1.,.72,dayK),clamp(mir,0.,.94));
-  col+=uSun*(pow(gl,700.)*2.4+pow(gl,48.)*mix(.30,.08,dayK))*film*(1.-sea);
+  // On wet sand the light stretches into a tall, broken column instead of a perfect disc.
+  float az=atan(R.x,-R.z)-atan(uSunDir.x,-uSunDir.z)+(n2.r-.5)*.10+(n2.a-.5)*.05, el=asin(clamp(R.y,0.,1.))-asin(uSunDir.y);
+  float column=exp(-az*az*420.-el*el*22.)*(.35+.9*smoothstep(.38,.68,texture2D(uNoise,vW.xz*vec2(.35,1.3)).r));
+  col+=uSun*(column*.62+pow(gl,48.)*mix(.16,.06,dayK))*film*(1.-sea);
   col=mix(col,uShallow*(uAmbient*.35+uSun*.14)+skyBase(R)*.25,sheetK*.45*(1.-smoothstep(-.02,.13,vW.y))*(1.-sea)); // the sheet deepens into the sea
   float rimF=exp(-pow((sh-.05)/.07,2.))*.75+smoothstep(.0,.15,sh)*(1.-.75*smoothstep(.3,2.2,sh))*smoothstep(.42,.70,lace)*.75;
   col=mix(col,uFoamCol*mix(uAmbient*.35+uSun*.16+.18,vec3(.80,.86,.9),dayK),clamp(rimF,0.,1.)*(1.-smoothstep(.12,.5,fp)*.5)*smoothstep(-.09,-.02,vW.y));

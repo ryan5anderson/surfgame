@@ -20,7 +20,7 @@ kbd{display:inline-block;min-width:1.75em;padding:.08em .5em;margin:0 .18em;bord
 #ride{position:absolute;left:0;right:0;top:17%;text-align:center}#ride .n{font-size:84px;line-height:1;font-weight:300}#ride .t{font-size:19px;margin-top:6px;color:var(--dim)}
 #tally{position:absolute;right:36px;top:28px;text-align:right;font-size:18px}#tally b{font-weight:500;font-size:28px;margin-left:.35em}
 /* focus */
-#read{position:absolute;left:0;right:0;top:6.5%;text-align:center}#read h2{font-size:31px;font-weight:400;margin:0 0 2px}#read p{margin:0 0 14px;font-size:18px;color:#dfe6ff}
+#read{position:absolute;left:0;right:0;top:0;padding:4.5vh 0 90px;text-align:center;background:linear-gradient(180deg,rgba(3,10,88,.72) 0,rgba(3,10,88,.5) 55%,rgba(3,10,88,0))}#read h2{font-size:31px;font-weight:400;margin:0 0 2px}#read p{margin:0 0 14px;font-size:18px;color:#dfe6ff}
 #sets{position:relative;width:min(460px,60vw);height:26px;margin:0 auto}#sets i{position:absolute;top:12px;left:0;right:0;height:1.5px;background:linear-gradient(90deg,rgba(255,255,255,.75),rgba(255,255,255,.12))}
 #sets span{position:absolute;bottom:13px;width:5px;margin-left:-2.5px;border-radius:3px 3px 0 0;background:#9fc0ff}#sets span.set{background:var(--gold);box-shadow:0 0 10px var(--gold)}
 #eta{font-size:18px}#legend{margin-top:10px;font-size:16px}#legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin:0 .45em 0 1.3em;box-shadow:0 0 9px currentColor;background:currentColor}

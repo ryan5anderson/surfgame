@@ -150,12 +150,14 @@ export class WaveField {
         if (b < 1) b = Math.min(1, b + dt / throwT);
         else {
           b = Math.min(2, b + dt * 0.55);
-          const target = Math.min(w.H[i], WAVE.boreFloor * d);
+          // Near the sand the last of the wave turns into a sheet of water that still has some push, more after a big one.
+          const floor = s < 26 ? Math.max(WAVE.boreFloor * d, Math.min(0.42, 0.18 + 0.12 * w.H0) * smooth(26, 9, s)) : WAVE.boreFloor * d;
+          const target = Math.min(w.H[i], floor);
           w.H[i] += (target - w.H[i]) * (1 - Math.exp(-WAVE.boreDecay * dt * (s < 14 ? 5 : 1)));
         }
       }
       w.b[i] = b;
-      if (s < 2) w.H[i] *= Math.exp(-dt * 1.3);
+      if (s < 1) w.H[i] *= Math.exp(-dt * (s > -3.5 ? 0.22 : 0.75)); // up the slope, then it drains back
     }
     // Neighbouring slices pull each other along, so crests bend smoothly instead of tearing.
     const R = 46;
@@ -164,7 +166,7 @@ export class WaveField {
     for (let i = 0; i < NX; i++) {
       const mean = sum / (2 * R + 1);
       const v = lerp(c[i], mean, 0.95);
-      w.s[i] -= v * (w.s[i] < 0 ? 0.35 : 1) * dt;
+      w.s[i] -= v * (w.s[i] < 0 ? 0.95 * clamp(1 + w.s[i] / 5.2, 0, 1) : 1) * dt;
       sum += c[clampI(i + R + 1)] - c[clampI(i - R)];
     }
     // Whitewater creeps sideways into the green face.
@@ -197,7 +199,7 @@ export class WaveField {
     this.waves = this.waves.filter((w) => {
       let max = -1e9, tall = 0;
       for (let i = 0; i < NX; i += 8) { max = Math.max(max, w.s[i]); tall = Math.max(tall, w.H[i]); }
-      return !(max < -3 || (tall < 0.03 && w.age > 20));
+      return !((max < -3 && tall < 0.07) || (tall < 0.03 && w.age > 20));
     });
   }
 

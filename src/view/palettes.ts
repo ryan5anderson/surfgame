@@ -63,7 +63,7 @@ export const PALETTES: Record<Look, Palette> = {
     waterDeep: c(0x0337a8), waterMid: c(0x0678d8), waterShallow: c(0x18d2e0),
     glow: c(0x2af0dc, 1.2),
     foam: c(0xffffff), foamShade: c(0x58a8f0),
-    sandDry: c(0xf5cf94), sandWet: c(0xa87a5c), sparkle: 0.6,
+    sandDry: c(0xffe2b0), sandWet: c(0xb98a68), sparkle: 0.6,
     haze: c(0x86d4ff), hazeDist: 1900,
     bloom: 0.28, exposure: 0.9, saturation: 1.12, shadowTint: c(0x0a2a90),
   },
