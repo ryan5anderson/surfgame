@@ -104,7 +104,7 @@ export class Game {
     if (this.condition === 'winded' && this.condTime > 22) { this.condition = 'ok'; this.say({ t: 'recovered' }); }
     const cap = this.condition === 'winded' ? 0.6 : this.condition === 'ok' ? 1 : 0.45;
     if (this.stamina > cap) this.stamina = damp(this.stamina, cap, 0.8, dt);
-    if (this.mode === 'under') { if (this.hold!.time > HOLD.wearAfter) this.wear = Math.min(1, this.wear + dt * HOLD.wearPerSec); }
+    if (this.mode === 'under') { const h = this.hold!; this.wear = Math.min(1, this.wear + dt * (h.time > HOLD.wearAfter ? HOLD.wearPerSec : HOLD.wearShort * clamp(h.H - 0.35))); }
     else { this.wear = Math.max(0, this.wear - dt * HOLD.wearOff); this.breath = Math.min(this.breathCap, this.breath + dt * 0.11); }
 
     // Shoves fade out over about a second.
@@ -126,6 +126,23 @@ export class Game {
   }
 
   // ---------------------------------------------------------------- on foot
+  private skirt = 0; private skirtFor = 0; // walking round something: which side, and for how much longer
+  /** Moves on foot. Blocked by a rock or a pair of them, you walk round instead of pushing against it for ever. */
+  private stepRound(len: number, dt: number) {
+    const x0 = this.x, s0 = this.s, go = (turn: number) => {
+      const h = this.heading + turn; this.x = x0 + Math.sin(h) * len; this.s = s0 + Math.cos(h) * len;
+      for (let k = 0; k < 2; k++) for (const o of this.ground.solids ?? []) {
+        const dx = this.x - o.x, dz = -this.s - o.z, d = Math.hypot(dx, dz), R = o.r + 0.3;
+        if (d < R && d > 1e-3) { this.x = o.x + (dx / d) * R; this.s = -(o.z + (dz / d) * R); }
+      }
+      return Math.hypot(this.x - x0, this.s - s0) > len * 0.5;
+    };
+    this.skirtFor -= dt; if (this.skirtFor <= 0 && go(0)) return;
+    if (len < 1e-4) return;
+    if (this.skirtFor <= 0) { this.skirt = go(0.9) ? 1 : go(-0.9) ? -1 : go(1.6) ? 1 : -1; this.skirtFor = 0.45; }
+    for (const side of [this.skirt, -this.skirt]) for (const a of [0.9, 1.6, 2.3]) if (go(side * a)) { this.skirt = side; return; }
+    this.x = x0; this.s = s0;
+  }
   private walk(dt: number, inp: Input) {
     const depth = this.s > -6 ? this.field.bed.depth(this.x, this.s) + this.eta() : -1;
     this.wadeDepth = Math.max(0, depth);
@@ -137,11 +154,7 @@ export class Game {
       const want = inp.yaw + Math.atan2(inp.mx, inp.my);
       this.heading = wrap(this.heading + wrap(want - this.heading) * (1 - Math.exp(-9 * dt)));
     }
-    this.x += Math.sin(this.heading) * this.v * dt; this.s += Math.cos(this.heading) * this.v * dt;
-    for (const o of this.ground.solids ?? []) {
-      const dx = this.x - o.x, dz = -this.s - o.z, d = Math.hypot(dx, dz), R = o.r + 0.3;
-      if (d < R && d > 1e-3) { this.x = o.x + (dx / d) * R; this.s = -(o.z + (dz / d) * R); }
-    }
+    this.stepRound(this.v * dt, dt);
     this.s = Math.max(this.s, -52); this.x = clamp(this.x, -168, 168);
     const before = Math.floor(this.walked / 0.75); this.walked += this.v * dt;
     if (Math.floor(this.walked / 0.75) > before) this.say({ t: 'step', left: before % 2 === 0, x: this.x, z: this.z, yaw: this.heading, wet: depth > 0.02 });

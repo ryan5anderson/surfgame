@@ -38,7 +38,7 @@ export const HOLD = {
   windedAfter: 3.4, dazedAfter: 7.6, dazedBreath: 0.24,
   emergency: 0.5, // breath left after the first lungful of water
   restTime: 9, // seconds on the sand to recover
-  wearAfter: 2.6, wearPerSec: 1 / 26, wearOff: 1 / 240, wearBreath: 0.62, // every second past the first few leaves less breath to get back; it only fades slowly at sea
+  wearAfter: 2.6, wearPerSec: 1 / 26, wearShort: 1 / 45, wearOff: 1 / 240, wearBreath: 0.62, // every second past the first few leaves less breath to get back, and short tumbles in big surf add up too; it only fades slowly at sea
 };
 
 export const RIDE = {
