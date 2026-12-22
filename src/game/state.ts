@@ -30,7 +30,7 @@ export type GameEvent =
   | { t: 'hit'; H: number } | { t: 'caught'; peel: Peel } | { t: 'popup' } | { t: 'trick'; trick: Trick; pts: number }
   | { t: 'rideEnd'; ride: RideRecord } | { t: 'wipe'; cause: HitCause; H: number }
   | { t: 'surface'; c: Condition } | { t: 'lungs' } | { t: 'dead'; why: string } | { t: 'recovered' } | { t: 'done' }
-  | { t: 'say'; who: string; text: string } | { t: 'step'; left: boolean; x: number; z: number; yaw: number; wet: boolean };
+  | { t: 'say'; who: string; text: string; x?: number; z?: number } | { t: 'step'; left: boolean; x: number; z: number; yaw: number; wet: boolean };
 
 export interface Ground { heightAt(x: number, z: number): number; solids?: { x: number; z: number; r: number }[] }
 
@@ -147,7 +147,7 @@ export class Game {
     if (Math.floor(this.walked / 0.75) > before) this.say({ t: 'step', left: before % 2 === 0, x: this.x, z: this.z, yaw: this.heading, wet: depth > 0.02 });
     const floor = this.s > 0 ? -this.field.bed.depth(this.x, this.s) : this.ground.heightAt(this.x, this.z);
     this.y = damp(this.y, floor, 14, dt);
-    this.stamina = Math.min(1, this.stamina + dt * (inp.sprint && this.v > 3 ? -0.02 : 0.045));
+    this.stamina = Math.min(1, this.stamina + dt * (inp.sprint && this.v > 3 ? -0.011 : 0.045));
     if (depth > 0.1) this.enteredWater = true;
     // Whitewater knocks you about in the shallows.
     for (const h of this.contacts()) if (h.H > 0.2 && wade > 0.12) { this.push = Math.max(this.push, h.H * 3.2 * wade); this.say({ t: 'hit', H: h.H * 0.6 }); }

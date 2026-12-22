@@ -9,7 +9,7 @@ export function makeSky(shared: SharedUniforms): Mesh {
       varying vec3 vDir;
       void main(){ vDir=position; vec4 p=projectionMatrix*mat4(mat3(viewMatrix))*vec4(position,1.); gl_Position=p.xyww; }`,
     fragmentShader: /* glsl */ `
-      varying vec3 vDir;
+      varying vec3 vDir; uniform vec3 uDeep;
       ${COMMON_GLSL}
       // A few hand-placed big soft stars, then a thin scatter of small ones.
       float flare(vec3 d,vec3 c,float s){
@@ -54,6 +54,7 @@ export function makeSky(shared: SharedUniforms): Mesh {
         float disc=smoothstep(1.-uSunSize,1.-uSunSize*.72,sd);
         c+=uSun*disc*1.5+uSun*exp((sd-1.)/uSunSize*.22)*.28;
         if(uStars>.9) c+=vec3(.8,.88,1.)*flare(d,uSunDir,.075)*.55;
+        c=mix(c,uDeep*.9,smoothstep(-.03,-.09,d.y)); // below the horizon there is only deep water
         gl_FragColor=vec4(c,1.);
       }`,
   });

@@ -22,11 +22,11 @@ export class Hud {
   private hintNow = ''; private seen: Record<string, number> = {}; private sayT = 0; private rideT = 0; private why = ''; private whyT = 0; private best = 0;
   constructor(root: HTMLElement, private settings: Settings) {
     root.innerHTML = `<div id="ui"><div id="veil"></div>
-      <div id="play" class="fade"><div id="body"><svg viewBox="0 0 60 60"><circle r="26" cx="30" cy="30" stroke="rgba(200,215,255,.22)" stroke-width="4.5"/><circle id="sta" r="26" cx="30" cy="30" stroke="#eef3ff" stroke-width="4.5" pathLength="100" stroke-dasharray="100 200"/><circle id="bre" class="fade" r="18" cx="30" cy="30" stroke="#6fd0ff" stroke-width="5" pathLength="100" stroke-dasharray="100 200"/></svg><div id="cond"></div></div>
+      <div id="play" class="fade"><div id="body"><svg viewBox="0 0 60 60"><circle r="26" cx="30" cy="30" stroke="rgba(200,215,255,.22)" stroke-width="4.5"/><circle id="sta" r="26" cx="30" cy="30" stroke="#eef3ff" stroke-width="4.5" pathLength="100" stroke-dasharray="100 200"/><circle id="bre" class="fade" r="18" cx="30" cy="30" stroke="#6fd0ff" stroke-width="5" pathLength="100" stroke-dasharray="100 200"/><path class="ico" d="M32.6 18.5 22.4 32.2h6.3l-1.6 9.6 10.6-14.2h-6.5z"/></svg><div id="cond"></div></div>
         <div id="hint" class="fade"></div><div id="say" class="fade"></div>
         <svg id="cue" class="fade" viewBox="-100 -100 200 200"><circle id="cuet" r="30" fill="none" stroke="#fff" stroke-width="3.5"/><circle id="cuer" r="80" fill="none" stroke="#fff" stroke-width="2.5"/><text id="cuek" y="7" text-anchor="middle" fill="#fff" font-size="21" font-weight="600">C</text></svg>
         <div id="tricks"></div><div id="ride" class="fade"><div class="n"></div><div class="t"></div></div><div id="tally" class="fade"></div>
-        <div id="read" class="fade"><h2></h2><p></p><div id="sets"></div><div id="eta"></div><div id="turn"></div><div id="legend"><i style="color:var(--gold);margin-left:0"></i>Way out<i style="color:var(--mint)"></i>Take off, open face<i style="color:var(--rose)"></i>Shuts down</div></div></div>
+        <div id="read" class="fade"><h2></h2><p></p><div id="chart"><span>Next waves</span><div id="sets"></div><span>75 s</span></div><div id="eta"></div><div id="turn"></div><div id="legend"><i style="color:var(--gold);margin-left:0"></i>Way out<i style="color:var(--mint)"></i>Take off, open face<i style="color:var(--rose)"></i>Shuts down</div></div></div>
       <section id="menu" class="panel"><div class="col"><h1>Surf</h1><p class="day"></p><div class="boards"></div><p class="blurb"></p><div class="stats"></div><div class="row"><button class="go">Walk down</button><button class="alt">Another day</button></div></div></section>
       <section id="end" class="panel"><div class="col"><h2></h2><p class="day"></p><ul id="log"></ul><div class="row"><button class="go">Back to the car</button></div></div></section>
       <section id="pause" class="panel"><div class="col"><h2>Paused</h2><label>Sound<input id="s-vol" type="range" min="0" max="1" step=".05"></label><label>Music<input id="s-mus" type="range" min="0" max="1" step=".05"></label><label>Mouse speed<input id="s-sen" type="range" min=".3" max="2.2" step=".05"></label><label>Detail<button id="s-q" class="alt"></button></label>
@@ -87,6 +87,7 @@ export class Hud {
     el('#bre').classList.toggle('on', g.mode === 'under' || g.breath < 0.97);
     const c = el('#cond'), land = g.mode === 'beach' || g.mode === 'rest', t = g.mode === 'rest' ? 'Catching your breath.' : { ok: '', winded: 'Winded.', dazed: 'Dazed. Go in and rest.', lungs: 'Water in your lungs. Go in now.', dead: '' }[g.condition];
     if (c.textContent !== t) c.textContent = t; c.className = g.condition === 'lungs' ? 'bad' : g.condition === 'dazed' ? 'warn' : '';
+    el('#play').classList.toggle('under', g.mode === 'under'); // one message at a time down there
     this.sayT -= dt; el('#say').classList.toggle('on', this.sayT > 0); this.rideT -= dt; el('#ride').classList.toggle('on', this.rideT > 0); this.whyT -= dt;
 
     // The dive cue: a ring closes on the target. It lights up while pressing now would work.
@@ -114,9 +115,9 @@ export class Hud {
     if (rep && focus > 0.05) {
       const h = rd.children[0] as HTMLElement, p = rd.children[1] as HTMLElement; if (h.textContent !== rep.headline) h.textContent = rep.headline; if (p.textContent !== rep.detail) p.textContent = rep.detail;
       const know = g.insight > 0.12, f = g.field, span = 75, px = g.session.peaks[1].x; let m = '<i></i>';
-      const bar = (at: number, H0: number, st: boolean) => { if (at > -1 && at < span) m += `<span class="${st ? 'set' : ''}" style="left:${(at / span) * 100}%;height:${4 + (H0 / FT) * 2}px;opacity:${1 - at / span * 0.6}"></span>`; };
+      const bar = (at: number, H0: number, st: boolean) => { if (at > -1 && at < span) m += `<span class="${st ? 'set' : ''}" style="left:${(at / span) * 100}%;height:${4 + (H0 / FT) * 2.2}px;opacity:${1 - at / span * 0.6}"></span>`; };
       if (know) { for (const w of f.waves) bar((f.slice(w, px).s - 90) / 6.6, w.H0, w.set); for (const q of f.upcoming()) bar(q.at - f.time + 340 / 6.6, q.H0, q.set); }
-      el('#sets').innerHTML = m;
+      el('#sets').innerHTML = m; el('#chart').style.visibility = know ? 'inherit' : 'hidden';
       const pe = rep.wave && rep.wave.eta < 25 ? { left: 'This one goes left.', right: 'This one goes right.', both: 'This one goes both ways.', closeout: 'This one shuts down. Let it go.' }[rep.wave.peel] : '';
       const tu = el('#turn'); if (tu.textContent !== rep.turn) tu.textContent = rep.turn;
       el('#eta').textContent = !know ? '' : rep.setRunning ? `Set coming through. ${pe}` : `Next set in about ${Math.max(5, Math.round(rep.nextSet / 5) * 5)} s.`;

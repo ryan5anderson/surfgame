@@ -71,7 +71,7 @@ float sheetZ(float x){
 
 const SAND_FRAG = /* glsl */ `
 ${COMMON_GLSL}
-uniform vec3 uSandDry,uSandWet,uShallow,uGlow,uFoamCol;
+uniform vec3 uDeep,uSandDry,uSandWet,uShallow,uGlow,uFoamCol;
 uniform sampler2D uWetMap,uOcc;
 uniform float uLampOn;
 varying vec3 vW,vN;
@@ -177,7 +177,7 @@ void main(){
     float ca=texture2D(uNoise,p*.12+vec2(uTime*.012,uTime*.018)).g*texture2D(uNoise,p*.15-vec2(uTime*.016,uTime*.009)+.4).g;
     vec3 sc=mix(uSandWet,uSandDry,.35)*(uAmbient*mix(.6,.34,dayK)+uSun*mix(.22,.13,dayK));
     sc+=(uGlow*.35+uShallow*.4)*ca*1.6*exp(vW.y*.35);
-    col=mix(col,sc*mix(vec3(1.),uShallow*1.3+.15,clamp(-vW.y*.7,0.,.8)),sea);
+    col=mix(col,sc*mix(vec3(1.),uShallow*1.3+.15,clamp(-vW.y*.7,0.,.8)),sea); col=mix(col,uDeep*.9,smoothstep(60.,105.,-vW.z)); // gone in the blue before the bed ends
   }
   // Soft contact shade under everything standing on the sand, and pools of lamp light.
   vec2 occ=texture2D(uOcc,(p-vec2(${HMAP.x0}.,${HMAP.z0}.))/vec2(${HMAP.w}.,${HMAP.h}.)).rg;

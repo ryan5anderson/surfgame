@@ -84,7 +84,9 @@ export class PlayerActor extends Actor {
       case 'dive': {
         const d = g.dive!, t = g.diveT, down = Math.sin(Math.PI * clamp(t * 1.02));
         pose.name = d.kind; pose.t = t; p.pitch = g.pitch * (1 - down); p.tilt = g.tilt * (1 - down);
-        p.y -= d.kind === 'duck' ? down * down * (0.35 + 0.75 * g.spec.diveDepth) : down * 0.12; break;
+        // A duck dive goes nose first: the bow is pushed under, the body follows, and the bow comes up on the far side.
+        if (d.kind === 'duck') { p.pitch -= 0.5 * Math.sin(clamp(t * 1.05) * Math.PI * 2); p.y -= smooth(0.1, 0.46, t) * (1 - smooth(0.62, 0.98, t)) * (0.35 + 0.75 * g.spec.diveDepth); } else p.y -= down * 0.12;
+        break;
       }
       case 'ride': {
         const r = g.ride!, a = rideAttitude(r); p.pitch = a.pitch; p.tilt = a.tilt; p.y = a.y;

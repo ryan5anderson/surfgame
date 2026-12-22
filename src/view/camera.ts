@@ -61,14 +61,14 @@ export class CameraRig {
 
     if (this.first) {
       this.rideHead = angDamp(this.rideHead, g.heading, 9, dt);
-      const base = land ? this.yaw : riding ? this.rideHead + wrap(g.ride!.dir * 1.35 - this.rideHead) * 0.45 * clamp(g.ride!.upTime) + this.orbit : g.heading + this.orbit;
+      const base = land ? this.yaw : riding ? this.rideHead + wrap(g.ride!.dir * 1.35 - this.rideHead) * 0.28 * clamp(g.ride!.upTime) + this.orbit : g.heading + this.orbit;
       fig.root.updateWorldMatrix(true, false); fig.eyes.updateWorldMatrix(true, false); v.setFromMatrixPosition(fig.eyes.matrixWorld);
-      this.cam.position.copy(v);
-      e.set(clamp((riding ? -0.24 : land ? -0.06 : g.idle > 0.9 ? -0.12 : -0.2) + this.tilt, -1.3, 1.2), -(base + this.side * 1.35), riding ? -g.ride!.lean * 0.16 : 0, 'YXZ');
+      this.cam.position.copy(v); if (riding) this.cam.position.addScaledVector(f.set(Math.sin(base), 0, -Math.cos(base)), 0.07);
+      e.set(clamp((riding ? -0.37 : land ? -0.06 : g.idle > 0.9 ? -0.12 : -0.2) + this.tilt, -1.3, 1.2), -(base + this.side * 1.35), riding ? -g.ride!.lean * 0.16 : 0, 'YXZ');
       q.setFromEuler(e);
       if (g.mode === 'dive') { fig.eyes.getWorldQuaternion(this.water); q.slerp(this.water.multiply(FLIP), 0.55); } // go under with the head
       this.cam.quaternion.slerp(q, this.seen ? 1 - Math.exp(-22 * dt) : 1);
-      const fv = lerp(70, 38, this.focus); this.setFov(fv, dt); this.seen = true;
+      const fv = lerp(riding ? 80 : 70, 38, this.focus); this.setFov(fv, dt); this.seen = true;
       this.cam.getWorldDirection(f); this.lookY = f.y;
       P.yaw = base; P.y = g.y; return;
     }

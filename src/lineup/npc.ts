@@ -142,7 +142,7 @@ export class Lineup {
   private say(c: Npc, bag: string[], o: { matters?: boolean; range?: number } = {}): boolean {
     if (this.dist(c) > (o.range ?? 38) || c.body.mode === 'under') return false;
     if (!o.matters && this.time - this.lastSay < 3.5) return false;
-    this.lastSay = this.time; this.game.events.push({ t: 'say', who: c.name, text: this.line(bag) }); return true;
+    this.lastSay = this.time; this.game.events.push({ t: 'say', who: c.name, text: this.line(bag), x: c.x, z: -c.s }); return true;
   }
   private talk() {
     if (this.time - this.lastSay < 13 || this.standing.stage > 1 || !this.swimming) return;

@@ -1,4 +1,4 @@
-import { PerspectiveCamera, Scene, Vector2, Vector4, WebGLRenderer } from 'three';
+import { PerspectiveCamera, Scene, Vector2, Vector3, Vector4, WebGLRenderer } from 'three';
 import { Sound } from './audio';
 import { Autoplay } from './game/autoplay';
 import { Controls, idleInput, type Input } from './game/input';
@@ -130,7 +130,7 @@ function present(dt: number) {
     menuT += dt; const a = 0.52 + 0.05 * Math.sin(menuT * 0.21), y = day.beach.heightAt(g.x, g.z);
     day.actor.update(g, dt, -0.35 + 0.25 * Math.sin(menuT * 0.4), { mx: 0, my: 0 }, 0);
     // The surfer stands to the right of the list, looking at the water.
-    camera.position.set(g.x + Math.sin(a) * -3.9 - 0.4, y + 1.35 + 0.05 * Math.sin(menuT * 0.33), g.z + Math.cos(a) * 3.9); camera.up.set(0, 1, 0); camera.lookAt(g.x - 1.25, y + 1.12, g.z - 1.2);
+    camera.position.set(g.x + Math.sin(a) * -3.9 - 0.4, y + 1.35 + 0.05 * Math.sin(menuT * 0.33), g.z + Math.cos(a) * 3.9); camera.up.set(0, 1, 0); camera.lookAt(g.x - 1.5, y + 1.12, g.z - 1.2);
     if (camera.fov !== 46) { camera.fov = 46; camera.updateProjectionMatrix(); }
   } else {
     controls.dx *= settings.sense; controls.dy *= settings.sense;
@@ -149,6 +149,7 @@ function present(dt: number) {
   s('uBlur', screen === 'menu' ? 0 : Math.max(dazed, sub > 0.5 ? 0.22 : 0, g.mode === 'under' && h?.phase === 'tumble' ? 0.5 : 0)); s('uWobble', dazed + (sub > 0.5 ? 0.35 : 0)); s('uFocus', screen === 'play' ? rig.focus : 0);
   s('uTunnel', g.mode === 'dead' ? 1 : g.mode === 'under' ? low * (0.75 + 0.25 * beat) : g.condition === 'lungs' ? 0.22 + 0.12 * beat : 0, 5); grade.uFade.value = g.mode === 'dead' ? clamp((endT - 1.5) / 4.5) * 0.94 : damp(grade.uFade.value, 0, 3, dt);
   const inSea = g.inWater && g.mode !== 'ride'; (day.ocean.uniforms.uBody.value as Vector4).set(g.x, g.y, g.z, damp((day.ocean.uniforms.uBody.value as Vector4).w, inSea ? (g.mode === 'dive' ? 0.72 : 0.5) : 0, 6, dt));
+  const legs = day.ocean.uniforms.uWade.value as Vector3; legs.set(g.x, g.z, damp(legs.z, g.mode === 'beach' && g.wadeDepth > 0.12 ? 0.55 + 0.45 * clamp(g.v / 1.5) : 0, 5, dt));
   day.crowd.update(dt, camera.position.x, camera.position.z, sub < 0.5);
   sound?.update(dt, { x: camera.position.x, y: camera.position.y, z: camera.position.z, yaw: posing ? 0 : rig.yaw, submerged: sub }, screen === 'play' ? rig.focus : 0);
   day.beach.update(dt, day.line); day.ocean.update(renderer, dt, g.x);

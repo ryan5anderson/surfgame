@@ -37,7 +37,7 @@ export class Wake {
           float shade=exp(-d*d*26.)*.5*smoothstep(-.01,.02,d);
           float rail=mix(1.,smoothstep(-.1,.35,-vP.x*sign(uLean)),min(1.,abs(uLean)*1.6)); // more water off the rail that is down
           float aft=smoothstep(.75,-.35,z), foam=smoothstep(.55,.95,exp(-d*(11.-5.*aft))*(.55+.75*aft)*rail+n*.55-.16)*uK*smoothstep(.0,.035,d);
-          float ring=sin(length(vP*vec2(1.,.62))*9.-uTime*3.2); float rip=uRipple*smoothstep(.2,1.,ring)*exp(-d*3.2)*.17;
+          float ring=sin(d*21.-uTime*3.4+n*2.6); float rip=uRipple*smoothstep(.55,1.,ring)*smoothstep(.02,.12,d)*exp(-d*3.6)*smoothstep(.30,.62,n)*.42;
           float a=max(max(foam,shade*(1.-foam)),rip); if(a<.012) discard;
           vec3 c=mix(uDeep*.35,uFoamCol*.96,clamp((foam+rip)/max(a,.01),0.,1.)); gl_FragColor=vec4(applyHaze(c,vW),a); }` });
     this.contact = new Mesh(new PlaneGeometry(spec.width + 1.5, spec.len + 1.3), this.cm); this.contact.rotation.x = -Math.PI / 2; this.contact.renderOrder = 12; this.contact.position.y = 0.012; root.add(this.contact);

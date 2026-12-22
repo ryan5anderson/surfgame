@@ -1,6 +1,6 @@
 import {
   BufferAttribute, BufferGeometry, DataTexture, DoubleSide, FloatType, Group, HalfFloatType, InstancedBufferAttribute, InstancedBufferGeometry,
-  LinearFilter, Mesh, NearestFilter, RedFormat, RGBAFormat, ShaderMaterial, Vector4, type IUniform, type WebGLRenderer,
+  LinearFilter, Mesh, NearestFilter, RedFormat, RGBAFormat, ShaderMaterial, Vector3, Vector4, type IUniform, type WebGLRenderer,
 } from 'three';
 import { NX } from './bathymetry';
 import { COMMON_GLSL, GLINTS_GLSL } from './common.glsl';
@@ -45,7 +45,7 @@ ${COMMON_GLSL}
 ${GLINTS_GLSL}
 uniform sampler2D uFoam,uBed;
 uniform vec3 uDeep,uMid,uShallow,uGlow,uFoamCol,uFoamShade,uSandWet;
-${DECK_GLSL}uniform float uWind; uniform vec4 uBody;
+${DECK_GLSL}uniform float uWind; uniform vec4 uBody; uniform vec3 uWade;
 varying vec3 vW,vN; varying vec4 vWave; varying vec3 vFace; varying float vHole;
 void main(){
   #ifndef SHEET
@@ -131,7 +131,8 @@ void main(){
   float air=front*(1.-smoothstep(.92,1.05,b))*smoothstep(.0,.1,b);
   fm*=1.-air; // no floating foam on a face that is still throwing
   float f=pow(max(fm.r,0.),1.35);
-  float bore=sheet*smoothstep(.84,1.0,b)*smoothstep(-.80,-.05,u)*(1.-smoothstep(.60,.70,u));
+  float ankle=1.-smoothstep(.35,.95,H); // small waves crumble instead of throwing
+  float bore=sheet*smoothstep(.84-.6*ankle,1.0-.45*ankle,b)*smoothstep(-.80,-.05,u)*(1.-smoothstep(.57,.92,u));
   // The falling edge of the lip: torn into fingers, white on top, lit through from behind underneath.
   float lipOn=front*smoothstep(.06,.30,b)*(1.-smoothstep(.90,1.05,b));
   float dm=u<.36?(.36-u)*3.6:(u-.36)*5.6; // rough distance to the edge, in wave heights
@@ -143,15 +144,18 @@ void main(){
   float feather=sheet*smoothstep(.86,1.,st)*(1.-smoothstep(1.,1.1,b))*(1.-smoothstep(.02,.13,abs(u-.03)))*.55;
   col=mix(col,uGlow*(.34+.5*st2)*(.5+.5*back)+uFoamCol*.10,under2*.8*(1.-.6*smoothstep(.0,.25,.25-dm)));
   float cover=max(max(f*1.05,bore*1.25),max(tip*1.1,feather));
+  // Water piles up white against legs standing in it.
+  if(uWade.z>0.){ vec2 wd=vec2(x,-s)-uWade.xy; float wr=length(wd)+(lace-.45)*.30; cover=max(cover,uWade.z*max(exp(-pow((wr-.33)/.12,2.))*1.25,exp(-pow((wr-.72-.10*sin(uTime*1.7))/.07,2.))*.62)); }
   float thick=smoothstep(.0,.40,cover*1.42-1.06+lace*.80+grain*.20);
   float lt=1.02-fm.g*.70; float old=smoothstep(lt,lt+.26,lace)*(.25+.45*fm.g)*smoothstep(.02,.15,fm.g)*(.25+.65*smoothstep(.36,.6,texture2D(uNoise,p*.012+.4).r))*(1.-smoothstep(.8,1.,cover));
   float edge=1.-smoothstep(.03,.34,depth); // shoreline lace
   float shoreF=smoothstep(.92,1.25,lace+edge*.50+fm.g*.2)*edge;
   float fa=clamp(max(max(thick,old),shoreF*.9),0.,1.);
+  float wallK=bore*(1.-smoothstep(.54,.62,u)); // the standing part; the apron in front of it is flat foam
   // Whitewater is lit like piles of cotton: bright round tops, saturated blue creases.
-  vec2 pf=mix(p*.16,vec2(x*.16,(sheet>.5&&u>0.?vFace.y*.17-uTime*.20:s*.16)),bore);
+  vec2 pf=mix(p*.16,vec2(x*.16,(sheet>.5&&u>0.?vFace.y*.17-uTime*.20:s*.16)),wallK);
   vec3 pu1=texture2D(uPuffs,pf).xyz, pu2=texture2D(uPuffs,pf*2.7+.37).xyz, pu3=texture2D(uPuffs,pf*7.3+.11).xyz;
-  float lay=(1.-bore*smoothstep(-.02,.22,u))*smoothstep(.10,.6,cover)*(1.-.8*max(tip,min(1.,feather*2.))); // the churned water left behind the crest, seen from the drone
+  float lay=(1.-wallK*smoothstep(-.02,.22,u))*smoothstep(.10,.6,cover)*(1.-.8*max(tip,min(1.,feather*2.))); // the churned water left behind the crest, seen from the drone
   vec2 bump=(pu1.xy*2.-1.)*1.0+(pu2.xy*2.-1.)*.7+(pu3.xy*2.-1.)*.55*near2;
   float ph=pu1.z*.50+pu2.z*.32+pu3.z*.18; float big=texture2D(uPuffs,vec2(x*.043,pf.y*.33)).z;
   vec3 fn=normalize(N+(T*bump.x+B*bump.y)*mix(.8,1.7,max(bore,lay)));
@@ -161,7 +165,7 @@ void main(){
   float roll=texture2D(uPuffs,vec2(x*.05,s*.075)).z; // broad billows
   float lumL=.27+(ph-.5)*.95+(fl-.72)*1.1+(roll-.5)*.75+(lace-.5)*.45+.16*smoothstep(.6,1.05,hf);
   // The wall of whitewater facing the beach: stacked, tumbling billows, each with its own lit top and deep underside.
-  float wk=bore*smoothstep(.0,.15,u);
+  float wk=wallK*smoothstep(.0,.15,u);
   vec2 q1=vec2(x*.105+texture2D(uNoise,vec2(x*.02,uTime*.03)).r*.35,u*1.15-uTime*.17), q2=vec2(x*.26+.4,u*2.7-uTime*.29), q3=vec2(x*.7+.1,u*6.5-uTime*.5);
   float t1=texture2D(uPuffs,q1).z,t2=texture2D(uPuffs,q2).z,t3=texture2D(uPuffs,q3).z;
   float lit1=t1-texture2D(uPuffs,q1-vec2(.0,.085)).z, lit2=t2-texture2D(uPuffs,q2-vec2(.0,.10)).z; // bright where a billow faces up
@@ -204,7 +208,7 @@ export class Ocean {
     this.uniforms = {
       ...shared.u, uWaves: waves, uFoam: this.foam.uniform, uBed: { value: this.bedTex },
       uSheet: { value: new Array(MAX_WAVES).fill(0) }, uHollow: { value: field.session.hollow }, uWind: { value: field.session.wind },
-      uChopA: { value: 0.035 + 0.05 * Math.max(0, -field.session.wind) }, uFocusX: { value: 0 }, uBody: { value: new Vector4(0, 0, 0, 0) },
+      uChopA: { value: 0.035 + 0.05 * Math.max(0, -field.session.wind) }, uFocusX: { value: 0 }, uBody: { value: new Vector4(0, 0, 0, 0) }, uWade: { value: new Vector3() },
     };
     this.group.add(this.makeGrid(quality));
     this.sheets = this.makeSheets(quality);

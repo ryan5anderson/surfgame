@@ -70,8 +70,8 @@ void main(){
   vec3 rockM=night*vec3(.085,.022,.27)+rise*vec3(.24,.05,.31)+day*vec3(.19,.15,.24);
   vec3 rockL=night*vec3(.52,.36,.92)+rise*vec3(.86,.36,.50)+day*vec3(.66,.50,.44);
   vec3 blush=night*vec3(.42,.07,.26)+rise*vec3(.66,.16,.26)+day*vec3(.42,.27,.30);
-  vec3 green=night*vec3(.02,.36,.05)+rise*vec3(.10,.24,.13)+day*vec3(.05,.40,.05);
-  vec3 greenD=night*vec3(.0,.045,.05)+rise*vec3(.03,.05,.16)+day*vec3(.004,.11,.09);
+  vec3 green=night*vec3(.02,.36,.05)+rise*vec3(.10,.24,.13)+day*vec3(.07,.34,.035);
+  vec3 greenD=night*vec3(.0,.045,.05)+rise*vec3(.03,.05,.16)+day*vec3(.0,.055,.085);
   // Stylised key: high from one side, so every ridge splits into a light and a dark half.
   vec3 K=normalize(vec3(uSunDir.x>0.?.62:-.62,.62,.30+.0*uSunDir.z));
   float key=smoothstep(.38,.96,dot(n,K)), back=max(dot(n,normalize(vec3(uSunDir.x,.25,uSunDir.z))),0.);
@@ -82,7 +82,12 @@ void main(){
   float flatK=smoothstep(.62,.93,n.y), g=flatK*(1.-smoothstep(.20,.58,hk+(n1.a-.5)*.7))*smoothstep(.34,.54,n1.r*.5+n2.a*.5);
   g=max(g,(1.-smoothstep(.02,.20,hk+(n2.r-.5)*.14))*smoothstep(.45,.8,n.y)*.8); g=max(g,day*.92*smoothstep(.45,.80,n.y)*(1.-smoothstep(.55,1.05,hk+(n1.r-.5)*.5)));
   vec3 col=mix(rock,mix(greenD,green,clamp(key*.75+(n2.r-.38)*1.3+(n1.a-.5)*.7,0.,1.)),clamp(g,0.,1.));
-  col*=mix(.55,1.12,smoothstep(.15,.75,ridge)); // creases stay dark
+  // By day the slopes need more than one green: warm tops, blue-green folds, darker stands of trees.
+  float trees=smoothstep(.50,.62,texture2D(uNoise,P.xz*.034).r*.55+texture2D(uNoise,P.xz*.11).b*.45)*g*day;
+  col=mix(col,vec3(.004,.10,.075)*(.55+.9*key),trees*.72);
+  col=mix(col,vec3(.30,.40,.05),g*day*smoothstep(.55,.95,key)*smoothstep(.45,.8,ridge+(n2.a-.5)*.3)*.42);
+  col*=mix(1.,.42+.72*key,g*day);
+  col*=mix(mix(.55,.36,day),1.12,smoothstep(.15,.75,ridge)); // creases stay dark
   // Coloured edge light.
   float fr=pow(1.-max(dot(n,V),0.),3.);
   col+=(uSkyLow*mix(.55,.28,1.-night)+blush*.25+uSun*.03)*fr*(.25+.75*back)*(.4+.6*hk);
