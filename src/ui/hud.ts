@@ -13,8 +13,9 @@ const WHY: Record<HitCause, string> = {
   early: 'You dived too early and floated back up into it.', missed: 'You dived too late.', caught: 'Caught by the wave.',
 };
 /** What the player picks on the menu besides the board. */
-export interface Choice { look: Look; ft: number; start: 'shore' | 'out' }
+export interface Choice { look: Look; ft: number; start: 'shore' | 'out'; waves: 'sets' | 'steady' }
 const LOOKS: [Look, string][] = [['night', 'Night'], ['sunrise', 'Sunrise'], ['day', 'Day']], STARTS: [Choice['start'], string][] = [['shore', 'On the beach'], ['out', 'Out past the waves']];
+const WAVES: [Choice['waves'], string][] = [['sets', 'In sets'], ['steady', 'Constant']];
 export const SIZES = [2, 3, 4, 6, 8, 10];
 const segments = (key: keyof Choice, label: string, items: [string | number, string][]) => `<div class="pick" role="group" aria-label="${label}"><span>${label}</span><div>${items.map(([v, t]) => `<button data-k="${key}" data-v="${v}">${t}</button>`).join('')}</div></div>`;
 const el = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector(s) as T;
@@ -36,7 +37,7 @@ export class Hud {
         <div class="keys"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span><span>Walk, paddle, steer</span><span><kbd>Shift</kbd></span><span>Run, paddle hard</span><span><kbd>Space</kbd></span><span>Stand up, pump, swim up</span><span><kbd>C</kbd></span><span>Get under a wave, crouch</span><span><kbd>F</kbd></span><span>Read the water</span><span><kbd>Q</kbd><kbd>E</kbd></span><span>Look left and right</span><span><kbd>V</kbd></span><span>Change view</span><span>Mouse</span><span>Look anywhere</span><span><kbd>R</kbd></span><span>View behind you again</span></div>
         <div class="row"><button class="go">Keep surfing</button><button class="alt" id="quit">Leave</button></div></div></section></div>`;
     el('.boards').innerHTML = BOARD_IDS.map((id) => `<button data-b="${id}">${BOARDS[id].name}<small>${BOARDS[id].fins}</small></button>`).join('');
-    el('.picks').innerHTML = segments('look', 'Time', LOOKS) + segments('ft', 'Wave size, ft', SIZES.map((n) => [n, String(n)])) + segments('start', 'Start', STARTS);
+    el('.picks').innerHTML = segments('look', 'Time', LOOKS) + segments('ft', 'Wave size, ft', SIZES.map((n) => [n, String(n)])) + segments('waves', 'Waves', WAVES) + segments('start', 'Start', STARTS);
     el('.picks').addEventListener('click', (e) => { const d = (e.target as HTMLElement).closest('button')?.dataset; if (d) this.onChoice({ [d.k!]: d.k === 'ft' ? +d.v! : d.v } as Partial<Choice>); });
     el('.boards').addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest('button')?.dataset.b as BoardId | undefined; if (b) this.onBoard(b); });
     el('#menu .go').onclick = () => this.onStart(); el('#end .go').onclick = () => this.onAgain(); el('#pause .go').onclick = () => this.onResume(); el('#quit').onclick = () => this.onQuit();
@@ -51,7 +52,7 @@ export class Hud {
   veil(a: number, ms = 900) { const v = el('#veil'); v.style.transitionDuration = `${ms}ms`; v.style.opacity = String(a); }
 
   menu(S: Session, id: BoardId, start: Choice['start']) {
-    const near = SIZES.reduce((a, n) => (Math.abs(n - S.faceFt) < Math.abs(a - S.faceFt) ? n : a)), now: Record<string, string> = { look: S.look, ft: String(near), start };
+    const near = SIZES.reduce((a, n) => (Math.abs(n - S.faceFt) < Math.abs(a - S.faceFt) ? n : a)), now: Record<string, string> = { look: S.look, ft: String(near), waves: S.steady ? 'steady' : 'sets', start };
     document.querySelectorAll<HTMLElement>('.picks button').forEach((n) => { const on = now[n.dataset.k!] === n.dataset.v; n.classList.toggle('on', on); n.setAttribute('aria-pressed', String(on)); });
     el('#menu .go').textContent = start === 'out' ? 'Start in the lineup' : 'Walk down'; const b = BOARDS[id], [lo, hi] = b.sweet, ft = S.faceFt;
     document.querySelectorAll<HTMLElement>('.boards button').forEach((n) => n.classList.toggle('on', n.dataset.b === id));

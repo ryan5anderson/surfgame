@@ -45,7 +45,7 @@ class Day {
   constructor(readonly session: Session, board: BoardId) {
     this.game = new Game(session, board); const field = this.game.field;
     this.beach = new Beach(shared, field.bed); this.game.setGround({ heightAt: (x, z) => this.beach.heightAt(x, z), solids: SOLIDS });
-    this.ocean = new Ocean(shared, field, settings.quality); this.spray = new Spray(shared, field); this.lineup = new Lineup(this.game, query.has('alone') ? 1 : !query.has('seed') && (read('surf.last').days ?? 0) < 2 ? 4 : undefined) /* fewer people while learning */; this.crowd = new Crowd(shared, scene, this.lineup); this.focus = new Focus(shared, scene, this.game, this.lineup); this.fx = new Effects(this.spray);
+    this.ocean = new Ocean(shared, field, settings.quality); this.spray = new Spray(shared, field); this.lineup = new Lineup(this.game, query.has('alone') ? 1 : session.steady ? 3 : !query.has('seed') && (read('surf.last').days ?? 0) < 2 ? 4 : undefined) /* fewer people while learning or practising, so your turn comes round sooner */; this.crowd = new Crowd(shared, scene, this.lineup); this.focus = new Focus(shared, scene, this.game, this.lineup); this.fx = new Effects(this.spray);
     this.rig = new CameraRig(camera, (x, z) => this.beach.heightAt(x, z)); this.line = makeWaterline(field);
     scene.add(this.beach.group, this.ocean.group, this.spray.points);
     shared.setPalette(PALETTES[session.look]); post.setPalette(PALETTES[session.look]);
@@ -63,10 +63,10 @@ function nextSession(): Session {
   const done = read('surf.last').days ?? 0, seed = query.has('seed') ? +query.get('seed')! : 1 + Math.floor(Math.random() * 1e6);
   // The first days have an easy way out, so there is room to learn. Big surf comes with short lulls.
   const big = (choice.ft ?? 0) >= 7, first: DayKind | undefined = !query.has('seed') && done < 2 ? (done === 0 ? 'rip' : 'shoulder') : undefined;
-  return makeSession(seed, { look: choice.look, faceFt: choice.ft, kind: (query.get('kind') as DayKind) ?? (big ? 'heavy' : first) });
+  return makeSession(seed, { look: choice.look, faceFt: choice.ft, steady: choice.waves === 'steady', kind: (query.get('kind') as DayKind) ?? (big ? 'heavy' : first) });
 }
 /** Time of day, wave size and where to start. A test page with a seed leaves what it does not name to that seed. */
-const choice: Partial<Choice> = { ...(query.has('seed') ? {} : { look: 'night', ft: 3, start: 'shore', ...read('surf.choice') }), ...(query.has('look') ? { look: query.get('look') as Look } : {}), ...(query.has('ft') ? { ft: +query.get('ft')! } : {}) };
+const choice: Partial<Choice> = { ...(query.has('seed') ? {} : { look: 'night', ft: 3, start: 'shore', waves: 'sets', ...read('surf.choice') }), ...(query.has('look') ? { look: query.get('look') as Look } : {}), ...(query.has('ft') ? { ft: +query.get('ft')! } : {}), ...(query.has('steady') ? { waves: 'steady' as const } : {}) };
 function newDay(s = nextSession()) { day?.dispose(); day = new Day(s, board); bot = null; if (sound) sound.setGame(day.game); else { sound = new Sound(day.game); sound.setVolume(settings.volume, settings.music); } hud.reset(); placeForMenu(); warm(); }
 function placeForMenu() { const g = day.game; g.x = 2; g.s = -30; g.heading = 0; g.y = day.beach.heightAt(g.x, g.z); day.rig.reset(0); hud.menu(day.session, board, choice.start ?? 'shore'); }
 /** Lets foam and spray build up so the sea never starts empty. */
@@ -81,8 +81,9 @@ let stale = false; const rebuild = () => { if (stale) { stale = false; newDay();
 hud.onChoice = (c) => {
   Object.assign(choice, c); save('surf.choice', choice); const S = day.session, start = choice.start ?? 'shore';
   if (c.look) { S.look = c.look; shared.setPalette(PALETTES[c.look]); post.setPalette(PALETTES[c.look]); sound?.setGame(day.game); } // same waves, different light
-  if (c.ft && c.ft !== S.faceFt) { stale = true; curtain(rebuild, 350); } // the sea has to be built again
-  hud.menu(c.ft ? { ...S, faceFt: c.ft } : S, board, start);
+  const steady = choice.waves === 'steady';
+  if ((c.ft && c.ft !== S.faceFt) || (c.waves && steady !== S.steady)) { stale = true; curtain(rebuild, 350); } // the sea has to be built again
+  hud.menu({ ...S, faceFt: c.ft ?? S.faceFt, steady }, board, start);
 };
 hud.onStart = () => { if (choice.start === 'out') { if (!manual) controls.lock(); curtain(() => { rebuild(); placeOut(); go('play'); }, 500); } else { rebuild(); go('play'); } };
 /** Skips the walk and the paddle: on the board at the back of the lineup, facing out to sea. */

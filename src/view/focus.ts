@@ -110,6 +110,7 @@ export class Focus {
       lull: ['No channel today', 'Wait for the set to finish, then paddle hard.'],
       heavy: ['No channel, short lulls', 'Expect to get under several big ones. Save your energy.'],
     };
+    if (S.steady) { T.lull = ['No channel today', 'The waves never stop. Get under each one as it comes.']; T.heavy = ['No channel, big waves', 'They never stop. Get under each one and save your energy.']; }
     let nextSet = 999, setRunning = false; const travel = (430 - peakS) / 6.6;
     for (const w of f.waves) if (w.set) { const d = f.slice(w, peakX).s - peakS; if (d > 0) { const eta = d / 6.6; if (eta < 16) setRunning = true; nextSet = Math.min(nextSet, eta); } }
     if (nextSet > 900) { const q = f.upcoming().find((u) => u.set); if (q) nextSet = q.at - f.time + travel; }

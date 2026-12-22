@@ -93,6 +93,11 @@ export class Game {
   private say(e: GameEvent) { this.events.push(e); }
 
   update(dt: number, inp: Input) {
+    const had = this.stamina; this.advance(dt, inp);
+    // Constant waves leave no lull to rest in, so for practice everything costs half as much and rest works twice as fast.
+    if (this.session.steady) { const d = this.stamina - had; this.stamina = clamp(had + d * (d < 0 ? 0.5 : 2)); }
+  }
+  private advance(dt: number, inp: Input) {
     if (this.mode === 'done') { this.field.step(dt); return; }
     this.field.step(dt);
     if (this.mode === 'dead') return;

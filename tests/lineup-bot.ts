@@ -22,8 +22,8 @@ export class Trial {
   readonly g: Game; readonly L: Lineup; t = 0; log: Heard[] = []; knocks: { from: string; at: number; warnings: number }[] = [];
   private brain: RideBrain | null = null; private wave: Wave | null = null; private side: 1 | -1 = 1; private way = { x: 0, s: 0 }; private warned = 0; private backed = false;
   ranks: number[] = []; peakTension = 0; ownTurns = 0;
-  constructor(seed: number, readonly manner: Manner, o: { kind?: DayKind; ft?: number; board?: BoardId; count?: number } = {}) {
-    this.g = new Game(makeSession(seed, { kind: o.kind, faceFt: o.ft }), o.board ?? 'fun'); this.L = new Lineup(this.g, o.count);
+  constructor(seed: number, readonly manner: Manner, o: { kind?: DayKind; ft?: number; board?: BoardId; count?: number; steady?: boolean } = {}) {
+    this.g = new Game(makeSession(seed, { kind: o.kind, faceFt: o.ft, steady: o.steady }), o.board ?? 'fun'); this.L = new Lineup(this.g, o.count);
     if (manner !== 'absent') {
       const g = this.g, sp = this.L.spots, p = manner === 'patient' || manner === 'thief' ? sp[sp.length - 1] : sp[0];
       g.mode = 'paddle'; g.enteredWater = true; g.x = p.x; g.s = p.s + 4; this.side = this.L.map.side;

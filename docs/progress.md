@@ -42,5 +42,6 @@ Still open: how it feels and sounds to a person. Everything was checked by tests
 ## Camera and menu
 
 - The mouse owns the view (`src/view/camera.ts`). `held` = the player has moved it, so it never turns by itself; `R` (`follow`) puts it back behind the surfer. The one automatic swing left is standing up on a wave (`settle`, 1.3 s). If the browser does not capture the mouse, holding a button and dragging works instead (`src/game/input.ts`).
-- The menu's switches (time, wave size, start) are `Choice` in `src/ui/hud.ts`, handled by `hud.onChoice` in `src/main.ts` and remembered in `surf.choice`.
+- The menu's switches (time, wave size, waves, start) are `Choice` in `src/ui/hud.ts`, handled by `hud.onChoice` in `src/main.ts` and remembered in `surf.choice`.
 - Checks: `node tests/camera.mjs`, `node tests/camera.mjs lock`, `node tests/camera-ride.mjs`, `node tests/menus.mjs`.
+- Waves: Constant (`session.steady`) is for practice: a full-size wave about every 11 s (`STEADY` in `waves.ts`), 3 other surfers, energy at half cost and double recovery (`Game.update`). `In sets` is the real game. Checked by `tests/steady.test.ts`.

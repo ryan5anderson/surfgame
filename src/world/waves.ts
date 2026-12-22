@@ -45,6 +45,9 @@ const knot = (i: number, k: number) => { const v = Math.sin(i * 127.1 + k * 311.
 /** Smooth 1D noise, -1..1. */
 const wob = (x: number, k: number) => { const i = Math.floor(x), f = x - i; return lerp(knot(i, k), knot(i + 1, k), f * f * (3 - 2 * f)); };
 
+/** Seconds between waves when they come constantly. */
+const STEADY = 11;
+
 export class WaveField {
   readonly bed: Seabed;
   waves: Wave[] = [];
@@ -66,6 +69,7 @@ export class WaveField {
   private fillQueue(until: number) {
     const { session: S, r } = this;
     while (this.horizon < until) {
+      if (S.steady) { this.queue.push({ at: this.horizon, H0: S.H * range(r, 0.9, 1.03), set: true }); this.horizon += Math.min(S.period, STEADY) * range(r, 0.94, 1.06); continue; }
       // Lull: small waves only.
       const lullEnd = this.horizon + S.lull * range(r, 0.85, 1.2);
       while (this.horizon < lullEnd) {
